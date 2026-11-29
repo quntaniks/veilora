@@ -19,10 +19,6 @@ func programDataDir() string {
 	return `C:\ProgramData`
 }
 
-func defaultSoftEtherRuntimeDir() string {
-	return filepath.Join(programDataDir(), "Veilora", "softether")
-}
-
 func defaultSoftEtherOwnershipPath() string {
 	return filepath.Join(programDataDir(), "Veilora", "softether-ownership.json")
 }

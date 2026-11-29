@@ -150,33 +150,6 @@ func validatePersistentSoftEtherRuntime(targetDir, expectedManifestHash string) 
 	return nil
 }
 
-func installPersistentSoftEtherRuntime(targetDir string) (string, error) {
-	if len(embeddedSoftEther()) == 0 {
-		return "", errors.New("no bundled SoftEther runtime")
-	}
-	required := []string{"vpnclient.exe", "vpncmd.exe", "vpndrvinst.exe", "hamcore.se2"}
-	_, _, manifestHash, err := readAndValidateManifest(embeddedSoftEther(), runtime.GOARCH, "softether", required)
-	if err == nil && validatePersistentSoftEtherRuntime(targetDir, manifestHash) == nil {
-		return manifestHash, nil
-	}
-	if err := os.MkdirAll(filepath.Dir(targetDir), 0700); err != nil {
-		return "", err
-	}
-	stagingDir, err := extractNamedRuntime(embeddedSoftEther(), filepath.Dir(targetDir), runtime.GOARCH, "softether", required)
-	if err != nil {
-		return "", err
-	}
-	if removeErr := os.RemoveAll(targetDir); removeErr != nil {
-		_ = os.RemoveAll(stagingDir)
-		return "", fmt.Errorf("replace persistent SoftEther runtime: %w", removeErr)
-	}
-	if renameErr := os.Rename(stagingDir, targetDir); renameErr != nil {
-		_ = os.RemoveAll(stagingDir)
-		return "", fmt.Errorf("install persistent SoftEther runtime: %w", renameErr)
-	}
-	return manifestHash, nil
-}
-
 func extractRuntime(data []byte, parent, arch string) (result string, err error) {
 	return extractNamedRuntime(data, parent, arch, "openvpn",
 		[]string{"openvpn.exe", "tapctl.exe", "OemVista.inf", "tap0901.sys", "tap0901.cat", "vcruntime140.dll"})
