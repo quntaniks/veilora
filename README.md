@@ -11,14 +11,14 @@ Downloads are published automatically and links below update with the latest bui
 
 | Platform | Architecture | Download |
 | --- | --- | --- |
-| Windows | AMD64 installer | [Veilora-amd64-installer.exe](https://github.com/romitmeher/veilora/releases/latest/download/Veilora-amd64-installer.exe) |
-| Windows | AMD64 portable | [Veilora_windows_amd64.zip](https://github.com/romitmeher/veilora/releases/latest/download/Veilora_windows_amd64.zip) |
-| Windows | ARM64 installer | [Veilora-arm64-installer.exe](https://github.com/romitmeher/veilora/releases/latest/download/Veilora-arm64-installer.exe) |
-| Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/romitmeher/veilora/releases/latest/download/Veilora_windows_arm64.zip) |
-| Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/romitmeher/veilora/releases/latest/download/Veilora_linux_amd64.tar.gz) |
-| Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/romitmeher/veilora/releases/latest/download/Veilora_linux_arm64.tar.gz) |
+| Windows | AMD64 installer | [Veilora-amd64-installer.exe](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-amd64-installer.exe) |
+| Windows | AMD64 portable | [Veilora_windows_amd64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_amd64.zip) |
+| Windows | ARM64 installer | [Veilora-arm64-installer.exe](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-arm64-installer.exe) |
+| Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_arm64.zip) |
+| Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_amd64.tar.gz) |
+| Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_arm64.tar.gz) |
 
-GitHub [All releases](https://github.com/romitmeher/veilora/releases) contains versioned and rolling builds. Windows and macOS signatures depend on repository signing credentials.
+GitHub [All releases](https://github.com/quntaniks/veilora/releases) contains versioned and rolling builds. Windows and macOS signatures depend on repository signing credentials.
 
 ## Interface
 
@@ -121,7 +121,7 @@ Veilora stores application data separately from Zen. Existing Zen settings are n
 
 ## Attribution and license
 
-Veilora is a fork maintained in [romitmeher/veilora](https://github.com/romitmeher/veilora). Original Zen contributions and historical release notes remain credited. See [CHANGELOG.md](CHANGELOG.md), [LICENSE](LICENSE), and [COPYING.md](COPYING.md). This fork does not claim upstream signing, sponsorship, release infrastructure, or support guarantees.
+Veilora is a fork maintained in [quntaniks/veilora](https://github.com/quntaniks/veilora). Original Zen contributions and historical release notes remain credited. See [CHANGELOG.md](CHANGELOG.md), [LICENSE](LICENSE), and [COPYING.md](COPYING.md). This fork does not claim upstream signing, sponsorship, release infrastructure, or support guarantees.
 
 ## CI and release setup
 

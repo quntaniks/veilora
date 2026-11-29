@@ -1,6 +1,10 @@
-MIT License
+==============================================================================
+VEILORA — LICENSE AND THIRD-PARTY NOTICES
+==============================================================================
 
-Copyright (c) 2026 Zen contributors
+Veilora Desktop Client & Core
+Copyright (c) 2026 Veilora contributors
+Copyright (c) 2026 Irbis & Zen contributors
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,3 +23,42 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+==============================================================================
+THIRD-PARTY OPEN SOURCE COMPONENTS & CORRESPONDING SOURCE NOTICE
+==============================================================================
+
+This installation contains and distributes several independent third-party
+open-source components governed by their respective licenses:
+
+1. OpenVPN (v2.7.9) & TAP-Windows6 Driver (v9.27.0):
+   - Licensed under the GNU General Public License version 2 (GPLv2) with
+     the OpenSSL Special Exception.
+   - Copyright (c) 2002-2026 OpenVPN Inc. and OpenVPN Technologies, Inc.
+   - Corresponding source code archive (Veilora-vpn-sources.zip) is made
+     available alongside this release at:
+     https://github.com/quntaniks/veilora/releases
+
+2. SoftEther VPN Client (v5.2.5190 Developer Edition):
+   - Licensed under the Apache License, Version 2.0 (Apache-2.0).
+   - Copyright (c) 2012-2026 SoftEther Project at University of Tsukuba, Japan.
+   - Corresponding source archives (Veilora-softether-sources.zip and
+     Veilora-softether-vcpkg-sources.zip) and third-party notices
+     (SOURCES_OF_BINARY_FILES.TXT) are published alongside this release at:
+     https://github.com/quntaniks/veilora/releases
+
+3. OpenSSL Toolkit:
+   - Licensed under the Apache License 2.0.
+   - Copyright (c) 1998-2026 The OpenSSL Project Authors.
+
+4. Wails & Blueprint.js:
+   - Wails (MIT License, Lea Anthony)
+   - Blueprint.js (Apache License 2.0, Palantir Technologies, Inc.)
+
+5. Fonts:
+   - Inter font family (SIL Open Font License 1.1, Rasmus Andersson)
+   - Twemoji Country Flags (CC-BY 4.0, Twitter Inc. & contributors)
+
+See COPYING.md in the application installation directory for full verbatim
+license texts, copyright notices, and source-code access instructions.
+==============================================================================

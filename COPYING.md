@@ -2,9 +2,75 @@
 
 ## Veilora
 
-Veilora is a fork of Zen distributed under the MIT license. Original notices below are retained. The interface also uses Torph (MIT); see its license in the installed package.
+Veilora is a fork of Zen distributed under the MIT license. Original notices below are retained.
+Matching source code for Veilora and all bundled GPL components is available at:
+https://github.com/quntaniks/veilora
 
-## Zen
+```
+Copyright (c) 2026 Veilora contributors
+Copyright (c) 2026 Irbis & Zen contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
+## Bundled Third-Party Components with Source Disclosure
+
+### OpenVPN
+OpenVPN is distributed as an independent bundled runtime binary (`openvpn.exe`, `tapctl.exe`).
+- **Upstream Version**: 2.7.9
+- **License**: GNU General Public License version 2 (GPLv2) with OpenSSL Special Exception.
+- **Copyright**: Copyright (c) 2002-2026 OpenVPN Inc. <sales@openvpn.net>
+- **Corresponding Source**: Published as `Veilora-vpn-sources.zip` (and architecture-specific `Veilora-vpn-sources-<arch>.zip`) alongside each release at:
+  https://github.com/quntaniks/veilora/releases
+
+### TAP-Windows6 Driver
+- **Version**: 9.27.0
+- **License**: GNU General Public License version 2 (GPLv2).
+- **Copyright**: Copyright (c) 2002-2026 OpenVPN Technologies, Inc.
+- **Source**: Pinned in `scripts/vpn-runtime.lock.json` and distributed via `Veilora-vpn-sources.zip`.
+
+### SoftEther VPN
+SoftEther VPN Client is distributed as an independent bundled runtime binary (`vpnclient.exe`, `vpncmd.exe`, `vpndrvinst.exe`).
+- **Upstream Version**: 5.2.5190 (Developer Edition)
+- **License**: Apache License 2.0 (Apache-2.0). The SoftEther VPN Project officially relicensed from GPLv2 to Apache License 2.0 (see `Declaration_Switch_License_from_GPL_to_Apache.pdf` and `third_party/softether/LICENSE`).
+- **Copyright**: Copyright (c) 2012-2026 SoftEther Project at University of Tsukuba, Japan. All Rights Reserved.
+- **Notices**: Third-party notices and attribution are bundled in the runtime payload under `licenses/LICENSE` and `licenses/SOURCES_OF_BINARY_FILES.TXT`.
+- **Corresponding Source**: Published as `Veilora-softether-sources.zip` and `Veilora-softether-vcpkg-sources.zip` alongside each release at:
+  https://github.com/quntaniks/veilora/releases
+
+## Bundled Fonts & Visual Assets
+
+### Inter Font Family
+- **License**: SIL Open Font License, Version 1.1 (OFL-1.1).
+- **Copyright**: Copyright (c) 2016-2026 The Inter Project Authors (https://github.com/rsms/inter).
+
+### Twemoji Country Flags Font
+- **License**: Creative Commons Attribution 4.0 International (CC-BY 4.0).
+- **Copyright**: Copyright (c) Twitter, Inc. and other contributors.
+
+### World Map Vector Data (`vpn-mobile/constants/worldSvg.ts`)
+- **License**: Public Domain / CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- **Origin & Attributions**: Natural Earth Cultural Vectors (Admin 0 - Countries, 1:50m, version 5.1.2, https://www.naturalearthdata.com).
+- **Source Dataset**: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson
+- **Generator**: Produced via `scripts/generate_world_map.py`. Replaced unverified proprietary vendor artwork with clean, public-domain vector geometries matching Veilora's MIT distribution.
+
+## Zen Upstream Notices
 
 Zen, including its source code and all attached documentation, is licensed under the MIT License.
 

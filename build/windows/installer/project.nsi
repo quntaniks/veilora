@@ -106,6 +106,9 @@ Section
     
     !insertmacro wails.files
 
+    File "..\..\..\COPYING.md"
+    File "..\..\..\LICENSE"
+
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
@@ -122,6 +125,9 @@ Section "uninstall"
     ExecWait '"$INSTDIR\${PRODUCT_EXECUTABLE}" --uninstall-vpn'
 
     RMDir /r "$AppData\${PRODUCT_EXECUTABLE}" # Remove the WebView2 DataPath
+
+    Delete "$INSTDIR\COPYING.md"
+    Delete "$INSTDIR\LICENSE"
 
     RMDir /r $INSTDIR
 
