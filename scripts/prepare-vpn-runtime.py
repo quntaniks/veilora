@@ -205,9 +205,20 @@ def main():
         contents["licenses/softether-SOURCES_OF_BINARY_FILES.TXT"] = (
             source / "src" / "bin" / "hamcore" / "SOURCES_OF_BINARY_FILES.TXT"
         ).read_bytes()
+        softether_sources = ROOT / "build/bin/Veilora-softether-sources.zip"
+        softether_sources.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.check_call(["git", "-C", str(source), "archive", "--format=zip", "-o", str(softether_sources), commit])
+        vcpkg_source = ROOT / "third_party/vcpkg"
+        vcpkg_commit = subprocess.check_output(["git", "-C", str(vcpkg_source), "rev-parse", "HEAD"], text=True).strip()
+        vcpkg_sources = ROOT / "build/bin/Veilora-softether-vcpkg-sources.zip"
+        subprocess.check_call(["git", "-C", str(vcpkg_source), "archive", "--format=zip", "-o", str(vcpkg_sources), vcpkg_commit])
         contents["manifest.json"] = json.dumps({
             "engine": "softether",
             "arch": args.arch,
+            "source_archives": {
+                path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in (softether_sources, vcpkg_sources)
+            },
             "provenance": "source-built",
             "version": "5.2.5190",
             "source": "https://github.com/SoftEtherVPN/SoftEtherVPN",
@@ -223,13 +234,6 @@ def main():
                 info = zipfile.ZipInfo(name, (2026, 1, 1, 0, 0, 0))
                 info.compress_type = zipfile.ZIP_DEFLATED
                 archive.writestr(info, contents[name])
-        softether_sources = ROOT / "build/bin/Veilora-softether-sources.zip"
-        softether_sources.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.check_call(["git", "-C", str(source), "archive", "--format=zip", "-o", str(softether_sources), commit])
-        vcpkg_source = ROOT / "third_party/vcpkg"
-        vcpkg_commit = subprocess.check_output(["git", "-C", str(vcpkg_source), "rev-parse", "HEAD"], text=True).strip()
-        vcpkg_sources = ROOT / "build/bin/Veilora-softether-vcpkg-sources.zip"
-        subprocess.check_call(["git", "-C", str(vcpkg_source), "archive", "--format=zip", "-o", str(vcpkg_sources), vcpkg_commit])
         print(f"Prepared source-built runtime: {target}")
         return
 
@@ -306,6 +310,27 @@ def main():
             if hashlib.new(algorithm, data).hexdigest() != source["hash"]:
                 raise RuntimeError(f"Source checksum mismatch: {source['name']}")
             destination.write_bytes(data)
+    # Write build provenance manifest linking the source inputs and binary artifacts
+    build_manifest = {
+        "engine": "openvpn",
+        "version": VERSION,
+        "commit": commit,
+        "vcpkg_commit": vcpkg_commit,
+        "arch": args.arch,
+        "lock_sha256": lock_sha256,
+        "build_scripts": {
+            "build-vpn-source.ps1": hashlib.sha256((ROOT / "scripts/build-vpn-source.ps1").read_bytes()).hexdigest(),
+            "prepare-vpn-runtime.py": hashlib.sha256((ROOT / "scripts/prepare-vpn-runtime.py").read_bytes()).hexdigest(),
+            "vpn-runtime.lock.json": lock_sha256,
+        },
+        "sources": {s["name"]: s["hash"] for s in lock["sources"]},
+        "binary_payload": {
+            f"windows-{args.arch}.zip": hashlib.sha256(target.read_bytes()).hexdigest()
+        },
+    }
+    manifest_bytes = json.dumps(build_manifest, indent=2).encode("utf-8")
+    (ROOT / "build/bin/build-manifest.json").write_bytes(manifest_bytes)
+
     with zipfile.ZipFile(ROOT / "build/bin/Veilora-vpn-sources.zip", "w", zipfile.ZIP_STORED) as archive:
         for source in lock["sources"]:
             archive.write(source_dir / source["name"], source["name"])
@@ -313,6 +338,7 @@ def main():
         archive.write(ROOT / "scripts/prepare-vpn-runtime.py", "prepare-vpn-runtime.py")
         archive.write(ROOT / "scripts/build-vpn-source.ps1", "build-vpn-source.ps1")
         archive.write(ROOT / "docs/BUNDLED-VPN.md", "README.md")
+        archive.writestr("build-manifest.json", manifest_bytes)
 
 
 if __name__ == "__main__":

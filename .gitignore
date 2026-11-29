@@ -16,9 +16,12 @@ frontend/dist
 **/*.out
 
 **/__pycache__/
+scripts/.cache/
 
 # Local agent and skill installations
 .agents/
+.ag-kit/
+.ag-kit-backups/
 .claude/
 skills-lock.json
 third_party/softether_stable/

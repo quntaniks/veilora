@@ -151,16 +151,43 @@ jobs:
           }
 
           # Portable zip — self-update build (staged before prod-noupdate ran)
-          Compress-Archive -Path "output\Veilora-selfupdate.exe" -DestinationPath "output\Veilora_windows_${arch}.zip"
+          $portableDir = "output\portable"
+          New-Item -Path $portableDir -ItemType Directory -Force | Out-Null
+          Copy-Item "output\Veilora-selfupdate.exe" "$portableDir\Veilora.exe"
+          Copy-Item "COPYING.md" "$portableDir\COPYING.md"
+          Copy-Item "LICENSE" "$portableDir\LICENSE"
+          Compress-Archive -Path "$portableDir\*" -DestinationPath "output\Veilora_windows_${arch}.zip"
           Remove-Item "output\Veilora-selfupdate.exe"
+          Remove-Item $portableDir -Recurse -Force
 
           # Portable zip — no self-update build (current build\bin\Veilora.exe)
-          Copy-Item "build\bin\Veilora.exe" "output\Veilora-noselfupdate.exe"
-          Compress-Archive -Path "output\Veilora-noselfupdate.exe" -DestinationPath "output\Veilora_windows_${arch}_noselfupdate.zip"
-          Remove-Item "output\Veilora-noselfupdate.exe"
+          $portableNoUpdateDir = "output\portable_noupdate"
+          New-Item -Path $portableNoUpdateDir -ItemType Directory -Force | Out-Null
+          Copy-Item "build\bin\Veilora.exe" "$portableNoUpdateDir\Veilora.exe"
+          Copy-Item "COPYING.md" "$portableNoUpdateDir\COPYING.md"
+          Copy-Item "LICENSE" "$portableNoUpdateDir\LICENSE"
+          Compress-Archive -Path "$portableNoUpdateDir\*" -DestinationPath "output\Veilora_windows_${arch}_noselfupdate.zip"
+          Remove-Item $portableNoUpdateDir -Recurse -Force
 
           Write-Host "Output contents:"
           Get-ChildItem output | Format-Table Name, Length
+
+      # ── Verify packaging & licensing integrity ────────────────────────────────
+      - name: Verify package notices and matching source disclosure
+        shell: pwsh
+        run: |
+          $arch = "${{ github.event.inputs.arch || 'amd64' }}"
+          $expected = @(
+            "Veilora_windows_${arch}.zip",
+            "Veilora_windows_${arch}_noselfupdate.zip",
+            "Veilora-${arch}-installer.exe",
+            "Veilora-vpn-sources.zip"
+          )
+          if ($arch -eq 'amd64') {
+            $expected += "Veilora-softether-sources.zip"
+            $expected += "Veilora-softether-vcpkg-sources.zip"
+          }
+          python scripts/verify-packaging-compliance.py --artifacts-dir output --expect-artifacts @expected --arch $arch --source-bundle output/Veilora-vpn-sources.zip
 
       # ── Upload artifacts ─────────────────────────────────────────────────────
       - name: Upload artifacts

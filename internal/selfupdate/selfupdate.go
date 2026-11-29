@@ -174,6 +174,10 @@ func (su *SelfUpdater) execUpdate() (bool, error) {
 }
 
 func (su *SelfUpdater) checkForUpdates() (*release, error) {
+	if NoSelfUpdate == "true" || manifestsBaseURL == "" || strings.Contains(manifestsBaseURL, "zenprivacy.net") {
+		return nil, errors.New("automatic updates are disabled for this fork; no Veilora update manifest configured")
+	}
+
 	log.Println("checking for updates")
 
 	url := fmt.Sprintf("%s/%s/%s/%s/manifest.json", manifestsBaseURL, releaseTrack, runtime.GOOS, runtime.GOARCH)
