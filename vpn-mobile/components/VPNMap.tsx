@@ -4,7 +4,7 @@ import { SvgXml } from "react-native-svg";
 
 import {
   COUNTRY_PIN_COORDS,
-  PROTON_WORLD_SVG_RAW,
+  VEILORA_WORLD_SVG_RAW,
 } from "@/constants/worldSvg";
 import { VPNServer } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
@@ -43,7 +43,7 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
     const viewBox = `${viewBoxX} ${viewBoxY} ${viewW} ${viewH}`;
 
     // Base colors: landmasses in dark slate, borders in subtle charcoal
-    let svg = PROTON_WORLD_SVG_RAW.replace(
+    let svg = VEILORA_WORLD_SVG_RAW.replace(
       /fill="#3F3B4C"/g,
       'fill="#1b1c2b" stroke="#13141f" stroke-width="0.6"'
     );
