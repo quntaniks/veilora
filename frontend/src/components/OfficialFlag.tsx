@@ -5,10 +5,7 @@ const regionNames =
     ? new Intl.DisplayNames(['en'], { type: 'region' })
     : null;
 
-export function getCountryDisplayName(
-  code: string,
-  nameMap?: ReadonlyMap<string, string>,
-): string {
+export function getCountryDisplayName(code: string, nameMap?: ReadonlyMap<string, string>): string {
   const upper = code?.trim().toUpperCase();
   if (!upper) return '';
   const fromMap = nameMap?.get(upper);

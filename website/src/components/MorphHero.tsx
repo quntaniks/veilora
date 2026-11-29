@@ -224,7 +224,7 @@ export const MorphHero: React.FC = () => {
         >
           <Button
             size="lg"
-            href="https://github.com/veilora/veilora/releases/latest"
+            href="https://github.com/quntaniks/veilora/releases/latest"
             icon={<WindowsLogo style={{ width: '18px', height: '18px' }} fill="#0078D4" />}
           >
             Download for Windows

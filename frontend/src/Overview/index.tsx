@@ -76,24 +76,22 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      GetFilterLists().catch(() => []),
-      GetRules().catch(() => []),
-      GetPort().catch(() => 8899),
-    ]).then(([lists, rules, port]) => {
-      if (!active) return;
-      const safeLists = lists ?? [];
-      setFilterStats({
-        enabled: safeLists.filter((l) => l.enabled).length,
-        total: safeLists.length,
-      });
-      const ruleLines = (rules ?? []).filter((line) => {
-        const trimmed = line.trim();
-        return trimmed.length > 0 && !trimmed.startsWith('!');
-      }).length;
-      setCustomRulesCount(ruleLines);
-      if (port) setProxyPort(port);
-    });
+    Promise.all([GetFilterLists().catch(() => []), GetRules().catch(() => []), GetPort().catch(() => 8899)]).then(
+      ([lists, rules, port]) => {
+        if (!active) return;
+        const safeLists = lists ?? [];
+        setFilterStats({
+          enabled: safeLists.filter((l) => l.enabled).length,
+          total: safeLists.length,
+        });
+        const ruleLines = (rules ?? []).filter((line) => {
+          const trimmed = line.trim();
+          return trimmed.length > 0 && !trimmed.startsWith('!');
+        }).length;
+        setCustomRulesCount(ruleLines);
+        if (port) setProxyPort(port);
+      },
+    );
     return () => {
       active = false;
     };
@@ -147,10 +145,7 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
         />
 
         {/* Card 1: Ad Shield */}
-        <div
-          className={`overview-card ${isProxyActive ? 'is-active' : ''}`}
-          onPointerEnter={() => updateCardHover(0)}
-        >
+        <div className={`overview-card ${isProxyActive ? 'is-active' : ''}`} onPointerEnter={() => updateCardHover(0)}>
           <div className="overview-card__header">
             <div className="overview-card__title-group">
               <div className="overview-card__icon">
@@ -200,11 +195,7 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
           </div>
 
           <div className="overview-card__actions">
-            <button
-              type="button"
-              className="overview-card__link"
-              onClick={() => setFilterDialogOpen(true)}
-            >
+            <button type="button" className="overview-card__link" onClick={() => setFilterDialogOpen(true)}>
               <Icon icon="filter" size={13} />
               <span>Filter lists</span>
             </button>
@@ -216,10 +207,7 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
         </div>
 
         {/* Card 2: VPN Tunnel */}
-        <div
-          className={`overview-card ${isConnected ? 'is-active' : ''}`}
-          onPointerEnter={() => updateCardHover(1)}
-        >
+        <div className={`overview-card ${isConnected ? 'is-active' : ''}`} onPointerEnter={() => updateCardHover(1)}>
           <div className="overview-card__header">
             <div className="overview-card__title-group">
               <div className="overview-card__icon">

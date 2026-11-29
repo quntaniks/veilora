@@ -4,7 +4,7 @@ import { BrowserOpenURL } from 'wails/runtime/runtime';
 
 import './index.css';
 
-const LINK = 'https://github.com/romitmeher/veilora';
+const LINK = 'https://github.com/quntaniks/veilora';
 
 export function DonateButton() {
   return (

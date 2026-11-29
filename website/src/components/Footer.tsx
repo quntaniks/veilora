@@ -10,20 +10,20 @@ const PRODUCT_LINKS: FooterLink[] = [
   { label: 'DNS Ad-Shield', href: '#ad-blocker' },
   { label: 'Exit Nodes Map', href: '#exit-nodes' },
   { label: 'Multi-Protocol Tunnel', href: '#protocols' },
-  { label: 'Windows Client', href: 'https://github.com/romitmeher/veilora/releases', isExternal: true },
+  { label: 'Windows Client', href: 'https://github.com/quntaniks/veilora/releases/latest', isExternal: true },
 ];
 
 const OPEN_SOURCE_LINKS: FooterLink[] = [
-  { label: 'Source Code', href: 'https://github.com/romitmeher/veilora', isExternal: true },
-  { label: 'Documentation', href: 'https://github.com/romitmeher/veilora#readme', isExternal: true },
-  { label: 'Releases & Changelog', href: 'https://github.com/romitmeher/veilora/releases', isExternal: true },
-  { label: 'Report an Issue', href: 'https://github.com/romitmeher/veilora/issues/new', isExternal: true },
+  { label: 'Source Code', href: 'https://github.com/quntaniks/veilora', isExternal: true },
+  { label: 'Documentation', href: 'https://github.com/quntaniks/veilora#readme', isExternal: true },
+  { label: 'Releases & Changelog', href: 'https://github.com/quntaniks/veilora/releases', isExternal: true },
+  { label: 'Report an Issue', href: 'https://github.com/quntaniks/veilora/issues/new', isExternal: true },
 ];
 
 const TRUST_LINKS: FooterLink[] = [
-  { label: 'Contributing Guide', href: 'https://github.com/romitmeher/veilora/blob/main/CONTRIBUTING.md', isExternal: true },
-  { label: 'Security Policy', href: 'https://github.com/romitmeher/veilora/blob/main/SECURITY.md', isExternal: true },
-  { label: 'MIT License', href: 'https://github.com/romitmeher/veilora/blob/main/LICENSE', isExternal: true },
+  { label: 'Contributing Guide', href: 'https://github.com/quntaniks/veilora/blob/main/CONTRIBUTING.md', isExternal: true },
+  { label: 'Security Policy', href: 'https://github.com/quntaniks/veilora/blob/main/SECURITY.md', isExternal: true },
+  { label: 'MIT License', href: 'https://github.com/quntaniks/veilora/blob/main/LICENSE', isExternal: true },
   { label: 'No-Logs Guarantee', href: '#about' },
 ];
 

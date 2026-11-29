@@ -54,9 +54,18 @@
 }
 
 @keyframes vpn-pulse {
-  0% { transform: scale(0.9); opacity: 0.8; }
-  50% { transform: scale(1.2); opacity: 1; }
-  100% { transform: scale(0.9); opacity: 0.8; }
+  0% {
+    transform: scale(0.9);
+    opacity: 0.8;
+  }
+  50% {
+    transform: scale(1.2);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.9);
+    opacity: 0.8;
+  }
 }
 
 .vpn-bar__status-text {
@@ -116,7 +125,10 @@
   background: transparent;
   color: var(--secondary);
   cursor: pointer;
-  transition: background var(--fast) ease, color var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    color var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 .vpn-protocol-btn:active {
@@ -222,7 +234,9 @@
   border-radius: var(--radius-md, 6px);
   color: var(--ink);
   font-size: 12px;
-  transition: background var(--fast) ease, box-shadow var(--fast) ease;
+  transition:
+    background var(--fast) ease,
+    box-shadow var(--fast) ease;
 }
 
 .vpn-browser__input::placeholder {
@@ -395,9 +409,15 @@
   font-weight: 500;
 }
 
-.vpn-table__ping--good { color: var(--positive); }
-.vpn-table__ping--fair { color: var(--warning); }
-.vpn-table__ping--slow { color: var(--danger); }
+.vpn-table__ping--good {
+  color: var(--positive);
+}
+.vpn-table__ping--fair {
+  color: var(--warning);
+}
+.vpn-table__ping--slow {
+  color: var(--danger);
+}
 
 .vpn-td--speed {
   text-align: right;
@@ -505,7 +525,9 @@
   font-weight: 500;
   cursor: pointer;
   text-align: left;
-  transition: background var(--fast) ease, color var(--fast) ease;
+  transition:
+    background var(--fast) ease,
+    color var(--fast) ease;
 }
 
 .vpn-advanced__toggle:hover {

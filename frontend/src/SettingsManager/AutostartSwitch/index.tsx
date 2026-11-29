@@ -2,9 +2,8 @@ import { FormGroup } from '@blueprintjs/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FluidSwitch } from '@/components/FluidSwitch';
-
 import { AppToaster } from '@/common/toaster';
+import { FluidSwitch } from '@/components/FluidSwitch';
 import { IsEnabled, Enable, Disable } from 'wails/go/autostart/Manager';
 
 export function AutostartSwitch() {

@@ -115,7 +115,6 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (rawVpnState !== 'connected') {
       connectedSinceRef.current = null;
-      setConnectedSeconds(0);
       return;
     }
 
@@ -123,14 +122,11 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       connectedSinceRef.current = Date.now();
     }
 
-    const updateElapsed = () => {
+    const timer = window.setInterval(() => {
       if (connectedSinceRef.current !== null) {
         setConnectedSeconds(Math.floor((Date.now() - connectedSinceRef.current) / 1000));
       }
-    };
-
-    updateElapsed();
-    const timer = window.setInterval(updateElapsed, 1000);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [rawVpnState]);
 
@@ -144,7 +140,7 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       isTransitioning,
       pendingAction,
       setPendingAction,
-      connectedSeconds,
+      connectedSeconds: isConnected ? connectedSeconds : 0,
       refreshStatus,
     }),
     [vpnInfo, vpnState, engine, isConnected, isTransitioning, pendingAction, connectedSeconds, refreshStatus],

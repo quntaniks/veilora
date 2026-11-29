@@ -55,9 +55,7 @@ export function FluidSelect({
     if (!searchable) return options;
     const q = searchQuery.trim().toLowerCase();
     if (!q) return options;
-    return options.filter(
-      (opt) => opt.label.toLowerCase().includes(q) || opt.value.toLowerCase().includes(q),
-    );
+    return options.filter((opt) => opt.label.toLowerCase().includes(q) || opt.value.toLowerCase().includes(q));
   }, [options, searchable, searchQuery]);
 
   const filteredSelectedIdx = Math.max(
@@ -87,18 +85,29 @@ export function FluidSelect({
     updatePosition();
     setHoveredIdx(null);
     setCanSlideHover(false);
-    setLastHoveredIdx(Math.max(0, options.findIndex((opt) => opt.value === value)));
+    setLastHoveredIdx(
+      Math.max(
+        0,
+        options.findIndex((opt) => opt.value === value),
+      ),
+    );
     setOpen(true);
     if (searchable) {
       requestAnimationFrame(() => searchInputRef.current?.focus());
     }
   }, [disabled, options, searchable, updatePosition, value]);
 
-  useEffect(() => {
-    rowRefs.current = [];
+  const searchFilterKey = `${searchQuery}-${filteredOptions.length}`;
+  const [prevSearchFilterKey, setPrevSearchFilterKey] = useState(searchFilterKey);
+  if (searchFilterKey !== prevSearchFilterKey) {
+    setPrevSearchFilterKey(searchFilterKey);
     setHoveredIdx(filteredOptions.length > 0 && searchQuery ? 0 : null);
     setLastHoveredIdx(0);
     setCanSlideHover(false);
+  }
+
+  useEffect(() => {
+    rowRefs.current = [];
   }, [searchQuery, filteredOptions.length]);
 
   useEffect(() => {

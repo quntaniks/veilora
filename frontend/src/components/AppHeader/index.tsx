@@ -29,7 +29,7 @@ export function AppHeader() {
           variant="minimal"
           aria-label="Veilora on GitHub"
           title="Veilora on GitHub"
-          onClick={() => BrowserOpenURL('https://github.com/romitmeher/veilora')}
+          onClick={() => BrowserOpenURL('https://github.com/quntaniks/veilora')}
         />
       </div>
     </div>

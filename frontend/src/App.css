@@ -16,7 +16,7 @@
   --accent: #157e61;
   --accent-hover: #0e634c;
   --accent-ink: #ffffff;
-  --accent-subtle: rgba(21, 126, 97, 0.10);
+  --accent-subtle: rgba(21, 126, 97, 0.1);
   --selected-bg: #e2ece6;
   --emerald: #0e634c;
   --action: var(--accent);
@@ -500,7 +500,10 @@
   border: 0;
   background: var(--raised);
   color: var(--ink);
-  transition: background var(--fast) ease, box-shadow var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    box-shadow var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 #app .bp6-button:hover {
@@ -549,7 +552,9 @@
   font-size: 12px;
   height: var(--control-height, 32px);
   min-height: var(--control-height, 32px);
-  transition: background var(--fast) ease, box-shadow var(--fast) ease;
+  transition:
+    background var(--fast) ease,
+    box-shadow var(--fast) ease;
 }
 
 #app .bp6-input::placeholder,
@@ -598,7 +603,9 @@
   height: var(--control-height, 32px);
   min-height: var(--control-height, 32px);
   padding-right: 28px;
-  transition: background var(--fast) ease, box-shadow var(--fast) ease;
+  transition:
+    background var(--fast) ease,
+    box-shadow var(--fast) ease;
 }
 
 #app .bp6-html-select select:hover {
@@ -786,7 +793,9 @@
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
-  transition: background var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 .fluid-select__trigger:hover:not(:disabled) {
@@ -1109,7 +1118,7 @@
   display: inline-flex;
   align-items: baseline;
   font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
+  font-feature-settings: 'tnum';
 }
 
 .session-timer__sep {
@@ -1228,7 +1237,9 @@
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
-  transition: background var(--fast) ease, color var(--fast) ease;
+  transition:
+    background var(--fast) ease,
+    color var(--fast) ease;
 }
 
 .cmd-menu__tab:hover:not(.is-active) {
@@ -1373,7 +1384,9 @@
   cursor: pointer;
   padding: 2px 6px;
   border-radius: var(--radius-xs, 3px);
-  transition: color var(--fast) ease, background var(--fast) ease;
+  transition:
+    color var(--fast) ease,
+    background var(--fast) ease;
 }
 
 .cmd-menu__footer-link:hover {

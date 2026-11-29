@@ -4,12 +4,13 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { AppToaster } from '@/common/toaster';
-import { FluidSwitch } from '@/components/FluidSwitch';
-import { OfficialFlag, parseRegionalTitle } from '@/components/OfficialFlag';
 import { useProxyState } from '@/context/ProxyStateContext';
 import { FilterListType } from '@/FilterLists/types';
 import { GetFilterLists, ToggleFilterList } from 'wails/go/config/Config';
 import { config } from 'wails/go/models';
+
+import { FluidSwitch } from './FluidSwitch';
+import { OfficialFlag, parseRegionalTitle } from './OfficialFlag';
 
 interface FilterCommandDialogProps {
   open: boolean;
@@ -31,12 +32,7 @@ const TABS: { id: 'all' | FilterListType; labelKey?: string; fallback: string }[
 
 const ROW_HEIGHT = 40;
 
-export function FilterCommandDialog({
-  open,
-  onClose,
-  onChanged,
-  onOpenFullPage,
-}: FilterCommandDialogProps) {
+export function FilterCommandDialog({ open, onClose, onChanged, onOpenFullPage }: FilterCommandDialogProps) {
   const { t } = useTranslation();
   const { isProxyRunning } = useProxyState();
 
@@ -50,14 +46,21 @@ export function FilterCommandDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery('');
+      setActiveTab('all');
+      setActiveIdx(0);
+      setCanSlide(false);
+      setLoading(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     let mounted = true;
-    setQuery('');
-    setActiveTab('all');
-    setActiveIdx(0);
-    setCanSlide(false);
-    setLoading(true);
     GetFilterLists()
       .then((res) => {
         if (mounted) setLists(res ?? []);
@@ -84,9 +87,14 @@ export function FilterCommandDialog({
 
   // Reset highlight to first row when filtered set changes (Fluid Functionalism CommandMenu spec)
   const itemsKey = useMemo(() => filtered.map((f) => f.url).join('\0'), [filtered]);
-  useEffect(() => {
+  const [prevItemsKey, setPrevItemsKey] = useState(itemsKey);
+  if (itemsKey !== prevItemsKey) {
+    setPrevItemsKey(itemsKey);
     setCanSlide(false);
     setActiveIdx(0);
+  }
+
+  useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [itemsKey]);
 
@@ -159,13 +167,7 @@ export function FilterCommandDialog({
       return;
     }
 
-    if (
-      (e.key === 'ArrowRight' || e.key === 'ArrowLeft') &&
-      !e.shiftKey &&
-      !e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey
-    ) {
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const idx = TABS.findIndex((tab) => tab.id === activeTab);
       const delta = e.key === 'ArrowRight' ? 1 : -1;
@@ -189,12 +191,7 @@ export function FilterCommandDialog({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Filter Lists Command Menu"
-        className="cmd-dialog"
-      >
+      <div role="dialog" aria-modal="true" aria-label="Filter Lists Command Menu" className="cmd-dialog">
         <div className="cmd-menu__input-wrap">
           <Icon icon="search" size={14} className="cmd-menu__search-icon" />
           <input
@@ -252,10 +249,7 @@ export function FilterCommandDialog({
             <div className="cmd-menu__empty">No filter lists match your search.</div>
           ) : (
             <div className="cmd-menu__items">
-              <span
-                className={`cmd-menu__hover ${canSlide ? 'can-slide' : ''}`}
-                aria-hidden="true"
-              />
+              <span className={`cmd-menu__hover ${canSlide ? 'can-slide' : ''}`} aria-hidden="true" />
               {filtered.map((item, idx) => {
                 const { codes, title } = parseRegionalTitle(item.name);
                 const isHighlighted = idx === activeIdx;

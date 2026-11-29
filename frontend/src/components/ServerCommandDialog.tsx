@@ -3,10 +3,11 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from 'react-dom';
 
 import { AppToaster } from '@/common/toaster';
-import { getCountryDisplayName, OfficialFlag } from '@/components/OfficialFlag';
 import { useVPNState } from '@/context/VPNStateContext';
 import type { VPNServer } from '@/VPN/ServerList';
 import { VPNConnectToServer, VPNGetCountries, VPNGetServers } from 'wails/go/app/App';
+
+import { getCountryDisplayName, OfficialFlag } from './OfficialFlag';
 
 interface ServerCommandDialogProps {
   open: boolean;
@@ -35,14 +36,21 @@ export function ServerCommandDialog({ open, onClose, onOpenFullPage }: ServerCom
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery('');
+      setActiveCountry('all');
+      setActiveIdx(0);
+      setCanSlide(false);
+      setLoading(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     let mounted = true;
-    setQuery('');
-    setActiveCountry('all');
-    setActiveIdx(0);
-    setCanSlide(false);
-    setLoading(true);
     Promise.all([VPNGetServers('', false).catch(() => []), VPNGetCountries().catch(() => [])])
       .then(([srvList, countryList]) => {
         if (!mounted) return;
@@ -91,9 +99,14 @@ export function ServerCommandDialog({ open, onClose, onOpenFullPage }: ServerCom
   }, [servers, activeCountry, query]);
 
   const itemsKey = useMemo(() => filtered.map((s) => s.hostName).join('\0'), [filtered]);
-  useEffect(() => {
+  const [prevItemsKey, setPrevItemsKey] = useState(itemsKey);
+  if (itemsKey !== prevItemsKey) {
+    setPrevItemsKey(itemsKey);
     setCanSlide(false);
     setActiveIdx(0);
+  }
+
+  useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [itemsKey]);
 
@@ -155,13 +168,7 @@ export function ServerCommandDialog({ open, onClose, onOpenFullPage }: ServerCom
       return;
     }
 
-    if (
-      (e.key === 'ArrowRight' || e.key === 'ArrowLeft') &&
-      !e.shiftKey &&
-      !e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey
-    ) {
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const idx = tabs.indexOf(activeCountry);
       const delta = e.key === 'ArrowRight' ? 1 : -1;
@@ -279,9 +286,7 @@ export function ServerCommandDialog({ open, onClose, onOpenFullPage }: ServerCom
                       <span className="filter-row__category-badge">{s.hostName}</span>
                     </span>
                     <span className="cmd-menu__row-right" style={{ display: 'inline-flex', gap: '6px' }}>
-                      {s.ping > 0 && (
-                        <span className="cmd-menu__state-pill is-enabled">{s.ping} ms</span>
-                      )}
+                      {s.ping > 0 && <span className="cmd-menu__state-pill is-enabled">{s.ping} ms</span>}
                       <span className="cmd-menu__state-pill">{formatSpeed(s.speed)}</span>
                     </span>
                   </button>

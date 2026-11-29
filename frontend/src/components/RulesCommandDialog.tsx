@@ -3,9 +3,10 @@ import { type CSSProperties, useCallback, useEffect, useMemo, useRef, useState }
 import { createPortal } from 'react-dom';
 
 import { AppToaster } from '@/common/toaster';
-import { FluidSwitch } from '@/components/FluidSwitch';
 import { useProxyState } from '@/context/ProxyStateContext';
 import { GetRules, SetRules } from 'wails/go/config/Config';
+
+import { FluidSwitch } from './FluidSwitch';
 
 interface RulesCommandDialogProps {
   open: boolean;
@@ -32,12 +33,7 @@ function classifyRule(line: string): Exclude<RuleKind, 'all'> {
   return 'block';
 }
 
-export function RulesCommandDialog({
-  open,
-  onClose,
-  onChanged,
-  onOpenFullPage,
-}: RulesCommandDialogProps) {
+export function RulesCommandDialog({ open, onClose, onChanged, onOpenFullPage }: RulesCommandDialogProps) {
   const { isProxyRunning } = useProxyState();
 
   const [lines, setLines] = useState<string[]>([]);
@@ -50,14 +46,21 @@ export function RulesCommandDialog({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (open) {
+      setQuery('');
+      setActiveTab('all');
+      setActiveIdx(0);
+      setCanSlide(false);
+      setLoading(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
     let mounted = true;
-    setQuery('');
-    setActiveTab('all');
-    setActiveIdx(0);
-    setCanSlide(false);
-    setLoading(true);
     GetRules()
       .then((res) => {
         if (mounted) {
@@ -96,9 +99,14 @@ export function RulesCommandDialog({
     () => `${canQuickAdd ? 'add' : ''}\0` + filtered.map((r) => `${r.index}:${r.text}`).join('\0'),
     [filtered, canQuickAdd],
   );
-  useEffect(() => {
+  const [prevItemsKey, setPrevItemsKey] = useState(itemsKey);
+  if (itemsKey !== prevItemsKey) {
+    setPrevItemsKey(itemsKey);
     setCanSlide(false);
     setActiveIdx(0);
+  }
+
+  useEffect(() => {
     if (listRef.current) listRef.current.scrollTop = 0;
   }, [itemsKey]);
 
@@ -147,9 +155,7 @@ export function RulesCommandDialog({
       const current = lines[idxToToggle];
       if (!current) return;
       const trimmed = current.trim();
-      const nextLine = trimmed.startsWith('!')
-        ? trimmed.replace(/^!\s*/, '')
-        : `! ${trimmed}`;
+      const nextLine = trimmed.startsWith('!') ? trimmed.replace(/^!\s*/, '') : `! ${trimmed}`;
       await persistRules(lines.map((line, i) => (i === idxToToggle ? nextLine : line)));
     },
     [lines, persistRules],
@@ -195,13 +201,7 @@ export function RulesCommandDialog({
       return;
     }
 
-    if (
-      (e.key === 'ArrowRight' || e.key === 'ArrowLeft') &&
-      !e.shiftKey &&
-      !e.altKey &&
-      !e.ctrlKey &&
-      !e.metaKey
-    ) {
+    if ((e.key === 'ArrowRight' || e.key === 'ArrowLeft') && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
       e.preventDefault();
       const idx = TABS.findIndex((tab) => tab.id === activeTab);
       const delta = e.key === 'ArrowRight' ? 1 : -1;

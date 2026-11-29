@@ -30,7 +30,10 @@
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--fast) ease, color var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    color var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 .settings-tab-btn:active {
@@ -176,7 +179,10 @@
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--fast) ease, color var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    color var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 .theme-segmented__btn:hover:not(.is-active) {

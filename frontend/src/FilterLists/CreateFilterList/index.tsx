@@ -55,11 +55,7 @@ export function CreateFilterList({ onAdd }: { onAdd: () => void }) {
         }
         labelFor="trusted"
       >
-        <FluidSwitch
-          id="trusted"
-          checked={trusted}
-          onChange={setTrusted}
-        />
+        <FluidSwitch id="trusted" checked={trusted} onChange={setTrusted} />
       </FormGroup>
 
       <Tooltip content={t('common.stopProxyToAddFilter') as string} disabled={!isProxyRunning} placement="top">

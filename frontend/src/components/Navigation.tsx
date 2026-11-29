@@ -51,7 +51,10 @@ export function Navigation({
   const rowRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const tooltipTimer = useRef<number | null>(null);
   const lastClosedAt = useRef<number>(0);
-  const selected = Math.max(0, items.findIndex((item) => item.id === active));
+  const selected = Math.max(
+    0,
+    items.findIndex((item) => item.id === active),
+  );
 
   const clearTooltipTimer = useCallback(() => {
     if (tooltipTimer.current !== null) {
@@ -85,8 +88,7 @@ export function Navigation({
           const rect = el.getBoundingClientRect();
           setTooltipTop(rect.top + rect.height / 2);
         }
-        const withinSkipWindow =
-          tooltipOpen || performance.now() - lastClosedAt.current < TOOLTIP_SKIP_WINDOW;
+        const withinSkipWindow = tooltipOpen || performance.now() - lastClosedAt.current < TOOLTIP_SKIP_WINDOW;
         if (withinSkipWindow) {
           setTooltipOpen(true);
         } else {
@@ -219,9 +221,7 @@ export function Navigation({
           style={{ top: `${tooltipTop}px` }}
           aria-hidden={!tooltipOpen}
         >
-          {items[lastHovered]?.id === 'home'
-            ? t('ui.overview')
-            : t(`app.tabs.${items[lastHovered]?.id ?? 'home'}`)}
+          {items[lastHovered]?.id === 'home' ? t('ui.overview') : t(`app.tabs.${items[lastHovered]?.id ?? 'home'}`)}
         </div>
       )}
 

@@ -337,12 +337,7 @@ export function VPN() {
               />
             )}
           </div>
-          <Button
-            intent="primary"
-            icon="wrench"
-            loading={installing}
-            onClick={handleProvisionSoftEther}
-          >
+          <Button intent="primary" icon="wrench" loading={installing} onClick={handleProvisionSoftEther}>
             Provision Adapter
           </Button>
         </section>
@@ -386,7 +381,9 @@ export function VPN() {
             <div className="vpn-advanced__row">
               <div>
                 <label htmlFor="vpn-autoselect-switch">Auto-select recommended relay</label>
-                <div><span>Connects to highest scoring node if no server is selected</span></div>
+                <div>
+                  <span>Connects to highest scoring node if no server is selected</span>
+                </div>
               </div>
               <FluidSwitch
                 id="vpn-autoselect-switch"
@@ -402,7 +399,9 @@ export function VPN() {
             <div className="vpn-advanced__row">
               <div>
                 <label htmlFor="vpn-autoconnect-switch">Auto-connect on launch</label>
-                <div><span>Automatically initiate VPN connection when Veilora starts</span></div>
+                <div>
+                  <span>Automatically initiate VPN connection when Veilora starts</span>
+                </div>
               </div>
               <FluidSwitch
                 id="vpn-autoconnect-switch"
@@ -418,7 +417,9 @@ export function VPN() {
             <div className="vpn-advanced__row">
               <div>
                 <label htmlFor="vpn-dns-protect-switch">DNS Leak Protection</label>
-                <div><span>Enforce local resolver overrides to prevent DNS leaks</span></div>
+                <div>
+                  <span>Enforce local resolver overrides to prevent DNS leaks</span>
+                </div>
               </div>
               <FluidSwitch
                 id="vpn-dns-protect-switch"
@@ -431,7 +432,9 @@ export function VPN() {
             <div className="vpn-advanced__row">
               <div>
                 <label htmlFor="vpn-dns-input">Custom DNS Resolver</label>
-                <div><span>Upstream server queried during VPN routing</span></div>
+                <div>
+                  <span>Upstream server queried during VPN routing</span>
+                </div>
               </div>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <InputGroup

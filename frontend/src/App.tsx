@@ -159,11 +159,7 @@ function App() {
       className={appClasses}
       style={
         {
-          '--sidebar-width': showIntro
-            ? '0px'
-            : sidebarOpen
-              ? `${sidebarWidth}px`
-              : `${SIDEBAR_COLLAPSED_WIDTH}px`,
+          '--sidebar-width': showIntro ? '0px' : sidebarOpen ? `${sidebarWidth}px` : `${SIDEBAR_COLLAPSED_WIDTH}px`,
         } as CSSProperties
       }
     >
@@ -240,7 +236,8 @@ function App() {
                   style={{ backgroundColor: isTransitioning ? 'var(--warning)' : undefined }}
                 />
                 <span>
-                  VPN: {isConnected ? vpnInfo.countryLong || 'Connected' : isTransitioning ? 'Connecting…' : 'Disconnected'}
+                  VPN:{' '}
+                  {isConnected ? vpnInfo.countryLong || 'Connected' : isTransitioning ? 'Connecting…' : 'Disconnected'}
                 </span>
               </span>
             </div>

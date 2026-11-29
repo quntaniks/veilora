@@ -1,6 +1,6 @@
 import { Button, Spinner, Icon } from '@blueprintjs/core';
 import NumberFlow from '@number-flow/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { FluidCopyButton } from '@/components/FluidCopyButton';
@@ -90,9 +90,12 @@ export function ServerList({
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  useEffect(() => {
+  const [prevFiltersKey, setPrevFiltersKey] = useState(() => `${countryFilter}-${query}-${sortBy}-${pageSize}`);
+  const currentFiltersKey = `${countryFilter}-${query}-${sortBy}-${pageSize}`;
+  if (currentFiltersKey !== prevFiltersKey) {
+    setPrevFiltersKey(currentFiltersKey);
     setPage(1);
-  }, [countryFilter, query, sortBy, pageSize]);
+  }
 
   const countryOptions = useMemo(() => {
     const nameMap = new Map<string, string>();
@@ -117,9 +120,7 @@ export function ServerList({
     }
     const q = query.trim().toLowerCase();
     if (q) {
-      list = list.filter((s) =>
-        `${s.hostName} ${s.countryLong} ${s.countryShort} ${s.ip}`.toLowerCase().includes(q),
-      );
+      list = list.filter((s) => `${s.hostName} ${s.countryLong} ${s.countryShort} ${s.ip}`.toLowerCase().includes(q));
     }
     if (sortBy === 'ping') {
       return [...list].sort((a, b) => (a.ping || 9999) - (b.ping || 9999));
@@ -277,7 +278,10 @@ export function ServerList({
                     <span className="vpn-td__hostname">{s.hostName}</span>
                   </span>
 
-                  <span className="vpn-td vpn-td--ip" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <span
+                    className="vpn-td vpn-td--ip"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  >
                     <span>{s.ip}</span>
                     <FluidCopyButton value={s.ip} label={`Copy ${s.ip}`} />
                   </span>

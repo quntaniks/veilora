@@ -22,7 +22,7 @@ import { UninstallCADialog } from './UninstallCADialog';
 
 import './index.css';
 
-const GITHUB_URL = 'https://github.com/romitmeher/veilora';
+const GITHUB_URL = 'https://github.com/quntaniks/veilora';
 const CHANGELOG_URL = `${GITHUB_URL}/blob/main/CHANGELOG.md`;
 
 type SettingsCategory = 'general' | 'appearance' | 'network' | 'advanced' | 'about';
@@ -49,13 +49,16 @@ export function SettingsManager() {
     })();
   }, []);
 
-  const categories = useMemo(() => [
-    { id: 'general' as const, label: 'General' },
-    { id: 'appearance' as const, label: 'Appearance' },
-    { id: 'network' as const, label: 'Network & Routing' },
-    { id: 'advanced' as const, label: 'Advanced' },
-    { id: 'about' as const, label: 'About' },
-  ], []);
+  const categories = useMemo(
+    () => [
+      { id: 'general' as const, label: 'General' },
+      { id: 'appearance' as const, label: 'Appearance' },
+      { id: 'network' as const, label: 'Network & Routing' },
+      { id: 'advanced' as const, label: 'Advanced' },
+      { id: 'about' as const, label: 'About' },
+    ],
+    [],
+  );
 
   return (
     <div className="settings-view">
@@ -185,7 +188,8 @@ export function SettingsManager() {
             <div className="settings-row__label">
               <span className="settings-row__title">Uninstall HTTPS Inspection Certificate</span>
               <span className="settings-row__desc">
-                Removes Veilora Root CA from Windows certificate store. HTTPS ad filtering will stop working until re-installed.
+                Removes Veilora Root CA from Windows certificate store. HTTPS ad filtering will stop working until
+                re-installed.
               </span>
             </div>
             <div className="settings-row__control">
@@ -217,11 +221,7 @@ export function SettingsManager() {
             </div>
 
             <div className="settings-about__actions">
-              <Button
-                variant="outlined"
-                icon="git-branch"
-                onClick={() => BrowserOpenURL(GITHUB_URL)}
-              >
+              <Button variant="outlined" icon="git-branch" onClick={() => BrowserOpenURL(GITHUB_URL)}>
                 GitHub Repository
               </Button>
               <ExportLogsButton />

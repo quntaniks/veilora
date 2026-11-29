@@ -38,22 +38,22 @@ const GitHubIcon: React.FC<{ size?: number }> = ({ size = 15 }) => (
 const RESOURCE_LINKS = [
   {
     label: 'Source Code',
-    href: 'https://github.com/romitmeher/veilora',
+    href: 'https://github.com/quntaniks/veilora',
     icon: <GitHubIcon size={14} />,
   },
   {
     label: 'Documentation',
-    href: 'https://github.com/romitmeher/veilora#readme',
+    href: 'https://github.com/quntaniks/veilora#readme',
     icon: <BookOpen size={14} strokeWidth={2.4} />,
   },
   {
     label: 'Report a Bug',
-    href: 'https://github.com/romitmeher/veilora/issues/new',
+    href: 'https://github.com/quntaniks/veilora/issues/new',
     icon: <Bug size={14} strokeWidth={2.4} />,
   },
   {
     label: 'Contributing',
-    href: 'https://github.com/romitmeher/veilora/blob/main/CONTRIBUTING.md',
+    href: 'https://github.com/quntaniks/veilora/blob/main/CONTRIBUTING.md',
     icon: <GitPullRequest size={14} strokeWidth={2.4} />,
   },
 ];
@@ -266,7 +266,7 @@ export const OpenSourceSection: React.FC = () => {
   const [contributors, setContributors] = useState<Contributor[]>(FALLBACK_CONTRIBUTORS);
 
   useEffect(() => {
-    fetch('https://api.github.com/repos/romitmeher/veilora/contributors')
+    fetch('https://api.github.com/repos/quntaniks/veilora/contributors')
       .then((res) => res.json())
       .then((data) => {
         if (Array.isArray(data) && data.length > 0) {
@@ -420,7 +420,7 @@ export const OpenSourceSection: React.FC = () => {
         }}
       >
         <a
-          href="https://github.com/romitmeher/veilora/graphs/contributors"
+          href="https://github.com/quntaniks/veilora/graphs/contributors"
           target="_blank"
           rel="noreferrer noopener"
           style={{

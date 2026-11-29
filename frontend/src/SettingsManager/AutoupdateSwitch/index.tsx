@@ -2,9 +2,8 @@ import { FormGroup } from '@blueprintjs/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { FluidSwitch } from '@/components/FluidSwitch';
-
 import { AppToaster } from '@/common/toaster';
+import { FluidSwitch } from '@/components/FluidSwitch';
 import { GetUpdatePolicy, SetUpdatePolicy } from 'wails/go/config/Config';
 import { config } from 'wails/go/models';
 

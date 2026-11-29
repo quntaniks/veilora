@@ -93,7 +93,9 @@
   background: var(--raised);
   color: var(--secondary);
   flex-shrink: 0;
-  transition: background var(--moderate) var(--spring), color var(--fast) ease;
+  transition:
+    background var(--moderate) var(--spring),
+    color var(--fast) ease;
 }
 
 .overview-card.is-active .overview-card__icon {
@@ -185,7 +187,10 @@
   font-size: 12px;
   font-weight: 500;
   cursor: pointer;
-  transition: background var(--fast) ease, color var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    color var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 .overview-card__link:hover {
@@ -255,7 +260,9 @@
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background var(--fast) ease, transform var(--fast) var(--spring);
+  transition:
+    background var(--fast) ease,
+    transform var(--fast) var(--spring);
 }
 
 .overview-activity__enable-btn:hover:not(:disabled) {

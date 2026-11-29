@@ -123,8 +123,12 @@ export function installDevWailsFixture(): void {
 
   w.runtime = {
     EventsOnMultiple: (name: string, cb: (data: unknown) => void) => {
-      if (!listeners.has(name)) listeners.set(name, new Set());
-      listeners.get(name)!.add(cb);
+      let set = listeners.get(name);
+      if (!set) {
+        set = new Set();
+        listeners.set(name, set);
+      }
+      set.add(cb);
       return () => {
         listeners.get(name)?.delete(cb);
       };
@@ -152,9 +156,7 @@ export function installDevWailsFixture(): void {
         SetIgnoredHosts: async () => {},
         GetFilterLists: async () => devFilterLists.map((item) => ({ ...item })),
         ToggleFilterList: async (url: string, enabled: boolean) => {
-          devFilterLists = devFilterLists.map((item) =>
-            item.url === url ? { ...item, enabled } : item,
-          );
+          devFilterLists = devFilterLists.map((item) => (item.url === url ? { ...item, enabled } : item));
           saveFilterLists();
         },
         RemoveFilterList: async (url: string) => {

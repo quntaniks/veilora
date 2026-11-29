@@ -1,14 +1,4 @@
-import {
-  Spinner,
-  Button,
-  MenuItem,
-  Popover,
-  Menu,
-  MenuDivider,
-  Tag,
-  Tooltip,
-  Icon,
-} from '@blueprintjs/core';
+import { Spinner, Button, MenuItem, Popover, Menu, MenuDivider, Tag, Tooltip, Icon } from '@blueprintjs/core';
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -65,15 +55,18 @@ export function FilterLists() {
     };
   }, []);
 
-  const categories = useMemo(() => [
-    { id: FilterListType.GENERAL, label: t('filterTypes.general') },
-    { id: FilterListType.ADS, label: t('filterTypes.ads') },
-    { id: FilterListType.PRIVACY, label: t('filterTypes.privacy') },
-    { id: FilterListType.MALWARE, label: t('filterTypes.malware') },
-    { id: FilterListType.REGIONAL, label: t('filterTypes.regional') },
-    { id: FilterListType.DIGITAL_WELLBEING, label: t('filterTypes.digitalWellbeing') },
-    { id: FilterListType.CUSTOM, label: t('filterTypes.custom') },
-  ], [t]);
+  const categories = useMemo(
+    () => [
+      { id: FilterListType.GENERAL, label: t('filterTypes.general') },
+      { id: FilterListType.ADS, label: t('filterTypes.ads') },
+      { id: FilterListType.PRIVACY, label: t('filterTypes.privacy') },
+      { id: FilterListType.MALWARE, label: t('filterTypes.malware') },
+      { id: FilterListType.REGIONAL, label: t('filterTypes.regional') },
+      { id: FilterListType.DIGITAL_WELLBEING, label: t('filterTypes.digitalWellbeing') },
+      { id: FilterListType.CUSTOM, label: t('filterTypes.custom') },
+    ],
+    [t],
+  );
 
   const trimmedQuery = searchQuery.trim().toLowerCase();
   const isSearching = trimmedQuery.length > 0;
@@ -139,11 +132,7 @@ export function FilterLists() {
           </div>
 
           {type === FilterListType.DIGITAL_WELLBEING && (
-            <Button
-              variant="outlined"
-              icon="help"
-              onClick={() => BrowserOpenURL(NO_DOOMSCROLL_URL)}
-            >
+            <Button variant="outlined" icon="help" onClick={() => BrowserOpenURL(NO_DOOMSCROLL_URL)}>
               About
             </Button>
           )}
@@ -188,9 +177,7 @@ export function FilterLists() {
         )}
       </div>
 
-      {type === FilterListType.CUSTOM && (
-        <CreateFilterList onAdd={fetchLists} />
-      )}
+      {type === FilterListType.CUSTOM && <CreateFilterList onAdd={fetchLists} />}
     </div>
   );
 }
@@ -271,11 +258,7 @@ export function FilterListCompactRow({
       </div>
 
       <div className="filter-row__actions">
-        <Tooltip
-          content={t('common.stopProxyToToggleFilter') as string}
-          disabled={!isProxyRunning}
-          placement="left"
-        >
+        <Tooltip content={t('common.stopProxyToToggleFilter') as string} disabled={!isProxyRunning} placement="left">
           <FluidSwitch
             checked={switchChecked}
             disabled={switchLoading || isProxyRunning}
@@ -304,11 +287,7 @@ export function FilterListCompactRow({
           content={
             <Menu>
               <MenuItem icon="duplicate" text="Copy Link" onClick={copyUrl} />
-              <MenuItem
-                icon="share"
-                text="Open in Browser"
-                onClick={() => BrowserOpenURL(filterList.url)}
-              />
+              <MenuItem icon="share" text="Open in Browser" onClick={() => BrowserOpenURL(filterList.url)} />
               {showDelete && (
                 <>
                   <MenuDivider />

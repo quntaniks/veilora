@@ -15,7 +15,7 @@ export const App: React.FC = () => {
   const [stars, setStars] = useState<number>(0);
 
   useEffect(() => {
-    fetch('https://api.github.com/repos/romitmeher/veilora')
+    fetch('https://api.github.com/repos/quntaniks/veilora')
       .then(res => res.json())
       .then(data => {
         if (typeof data?.stargazers_count === 'number') {
@@ -85,7 +85,7 @@ export const App: React.FC = () => {
 
           {/* Right Side: Universal Primary Button for GitHub */}
           <Button
-            href="https://github.com/romitmeher/veilora"
+            href="https://github.com/quntaniks/veilora"
             target="_blank"
             icon={
               <svg

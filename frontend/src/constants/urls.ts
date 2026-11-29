@@ -1,3 +1,3 @@
 export const SOCIAL_LINKS = {
-  GITHUB: 'https://github.com/romitmeher/veilora',
+  GITHUB: 'https://github.com/quntaniks/veilora',
 };

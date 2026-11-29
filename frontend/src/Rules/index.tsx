@@ -87,12 +87,7 @@ export function Rules() {
         </div>
 
         <div className="rules-toolbar__right">
-          <Button
-            variant="outlined"
-            icon="help"
-            size="small"
-            onClick={() => BrowserOpenURL(HELP_URL)}
-          >
+          <Button variant="outlined" icon="help" size="small" onClick={() => BrowserOpenURL(HELP_URL)}>
             Syntax Guide
           </Button>
           <Button
@@ -111,12 +106,7 @@ export function Rules() {
       </div>
 
       {/* 2. Code-like Editor Frame */}
-      <Tooltip
-        content={t('common.stopProxyToEditRules') as string}
-        disabled={!isProxyRunning}
-        placement="top"
-        fill
-      >
+      <Tooltip content={t('common.stopProxyToEditRules') as string} disabled={!isProxyRunning} placement="top" fill>
         <div className="rules-editor-frame">
           <div className="rules-gutter" ref={gutterRef} aria-hidden="true">
             {lines.map((_, idx) => (
@@ -146,9 +136,15 @@ export function Rules() {
       {/* 3. Syntax Helper Footer */}
       <div className="rules-syntax-bar">
         <div className="rules-syntax-hints">
-          <span><code>||domain^</code> Block domain</span>
-          <span><code>@@||domain^</code> Allow domain</span>
-          <span><code>!</code> Comment</span>
+          <span>
+            <code>||domain^</code> Block domain
+          </span>
+          <span>
+            <code>@@||domain^</code> Allow domain
+          </span>
+          <span>
+            <code>!</code> Comment
+          </span>
         </div>
         <span>Adblock Plus syntax compatible</span>
       </div>
