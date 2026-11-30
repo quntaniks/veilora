@@ -25,25 +25,46 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Setup EAS
-        uses: expo/expo-github-action@v8
+      - uses: actions/setup-python@v5
         with:
-          eas-version: latest
-          token: ${{ secrets.EXPO_TOKEN }}
+          python-version: '3.12'
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Stage pinned OpenVPN Android runtime
+        run: python scripts/prepare-android-vpn-runtime.py
 
       - name: Install dependencies
         working-directory: vpn-mobile
         run: npm ci
 
-      - name: Build APK
+      - name: TypeScript typecheck
         working-directory: vpn-mobile
+        run: npx tsc --noEmit
+
+      - name: Expo prebuild (Android)
+        working-directory: vpn-mobile
+        run: npx expo prebuild --platform android --clean --no-install
+
+      - name: Run native unit tests and build APK
+        working-directory: vpn-mobile/android
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          mkdir -p build
-          eas build \
-            --platform android \
-            --profile ${{ github.event.inputs.profile || 'preview' }} \
-            --non-interactive --local \
-            --output ./build/app.apk
+          ./gradlew :veilora-vpn:testReleaseUnitTest :app:assembleRelease
+          mkdir -p ../build
+          cp app/build/outputs/apk/release/app-release*.apk ../build/app.apk
+
+      - name: Verify APK contents, ABIs, VpnService, and notices
+        run: python scripts/verify-android-apk.py vpn-mobile/build/app.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -72,6 +93,7 @@ jobs:
             3. Open the downloaded APK and tap Install
 
             ### Features
-            - Preview VPN interface with simulated connections (no native tunnel)
-            - Simulated ad and tracker statistics (no device filtering)
-            - Settings UI preview; kill switch and custom DNS are not enforced
+            - Built-in OpenVPN engine (`ics-openvpn` v0.7.69) via Android `VpnService` (no external VPN app required)
+            - Untrusted `.ovpn` profile sanitization before tunnel startup
+            - Native tunnel state tracking, foreground service notification, and custom tunnel DNS
+            - Optional `.ovpn` profile export

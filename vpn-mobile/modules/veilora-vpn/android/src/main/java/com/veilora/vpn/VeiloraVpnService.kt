@@ -1,0 +1,341 @@
+package com.veilora.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.net.VpnService
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+class VeiloraVpnService : VpnService() {
+  companion object {
+    private const val TAG = "VeiloraVpnService"
+    private const val CHANNEL_ID = "veilora_vpn_tunnel"
+    private const val NOTIFICATION_ID = 4102
+
+    const val ACTION_CONNECT = "com.veilora.vpn.ACTION_CONNECT"
+    const val ACTION_DISCONNECT = "com.veilora.vpn.ACTION_DISCONNECT"
+
+    const val EXTRA_CONFIG_TEXT = "configText"
+    const val EXTRA_SERVER_ID = "serverId"
+    const val EXTRA_SERVER_NAME = "serverName"
+    const val EXTRA_COUNTRY_LONG = "countryLong"
+    const val EXTRA_COUNTRY_SHORT = "countryShort"
+    const val EXTRA_CUSTOM_DNS_ENABLED = "customDnsEnabled"
+    const val EXTRA_CUSTOM_DNS_SERVER = "customDnsServer"
+  }
+
+  private val running = AtomicBoolean(false)
+  private var mgmtClient: OpenVpnManagementClient? = null
+  private var ovpnProcess: Process? = null
+  private var workerThread: Thread? = null
+
+  override fun onCreate() {
+    super.onCreate()
+    createNotificationChannel()
+  }
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+    when (intent?.action) {
+      ACTION_DISCONNECT -> {
+        stopTunnel(error = null)
+        return START_NOT_STICKY
+      }
+      ACTION_CONNECT -> {
+        val configText = intent.getStringExtra(EXTRA_CONFIG_TEXT)
+        if (configText.isNullOrBlank()) {
+          VpnStateStore.update {
+            VpnStateSnapshot(
+              status = TunnelStatus.DISCONNECTED,
+              stage = "error",
+              error = "Missing sanitized OpenVPN configuration.",
+            )
+          }
+          stopSelf()
+          return START_NOT_STICKY
+        }
+
+        val serverId = intent.getStringExtra(EXTRA_SERVER_ID)
+        val serverName = intent.getStringExtra(EXTRA_SERVER_NAME) ?: "Veilora Server"
+        val countryLong = intent.getStringExtra(EXTRA_COUNTRY_LONG) ?: "VPN"
+        val countryShort = intent.getStringExtra(EXTRA_COUNTRY_SHORT)
+        val customDnsEnabled = intent.getBooleanExtra(EXTRA_CUSTOM_DNS_ENABLED, false)
+        val customDnsServer = intent.getStringExtra(EXTRA_CUSTOM_DNS_SERVER)
+
+        startForegroundWithState("Connecting to $countryLong...")
+        startTunnel(
+          configText = configText,
+          serverId = serverId,
+          serverName = serverName,
+          countryLong = countryLong,
+          countryShort = countryShort,
+          customDnsEnabled = customDnsEnabled,
+          customDnsServer = customDnsServer,
+        )
+        return START_NOT_STICKY
+      }
+      else -> return START_NOT_STICKY
+    }
+  }
+
+  override fun onRevoke() {
+    Log.i(TAG, "VPN permission revoked by system or another VPN app.")
+    stopTunnel(error = "VPN permission was revoked.")
+    super.onRevoke()
+  }
+
+  override fun onDestroy() {
+    stopTunnel(error = null)
+    super.onDestroy()
+  }
+
+  private fun startTunnel(
+    configText: String,
+    serverId: String?,
+    serverName: String,
+    countryLong: String,
+    countryShort: String?,
+    customDnsEnabled: Boolean,
+    customDnsServer: String?,
+  ) {
+    if (running.get()) {
+      stopTunnelInternal()
+    }
+    running.set(true)
+
+    VpnStateStore.update {
+      VpnStateSnapshot(
+        status = TunnelStatus.CONNECTING,
+        stage = "Starting OpenVPN engine",
+        error = null,
+        serverId = serverId,
+        serverName = serverName,
+        countryLong = countryLong,
+        countryShort = countryShort,
+      )
+    }
+
+    val workThread = Thread({
+      val configFile = File(cacheDir, "veilora_active.ovpn")
+      val socketFile = File(cacheDir, "ovpn_mgmt.sock")
+      try {
+        configFile.writeText(configText, Charsets.UTF_8)
+
+        val nativeDir = applicationInfo.nativeLibraryDir
+        val ovpnExec = File(nativeDir, "libovpnexec.so")
+        if (!ovpnExec.isFile) {
+          throw IllegalStateException("Bundled OpenVPN binary not found in $nativeDir.")
+        }
+
+        val client = OpenVpnManagementClient(
+          service = this,
+          socketFile = socketFile,
+          customDnsEnabled = customDnsEnabled,
+          customDnsServer = customDnsServer,
+          onConnected = { localIp, dnsList ->
+            VpnStateStore.update { prev ->
+              prev.copy(
+                status = TunnelStatus.CONNECTED,
+                stage = "Connected",
+                error = null,
+                localIp = localIp,
+                dnsServers = dnsList,
+                connectedAt = prev.connectedAt ?: System.currentTimeMillis(),
+              )
+            }
+            updateNotification("Connected to $countryLong")
+          },
+          onStage = { stage ->
+            VpnStateStore.update { prev ->
+              if (prev.status == TunnelStatus.CONNECTED) prev else prev.copy(
+                status = TunnelStatus.CONNECTING,
+                stage = stage,
+              )
+            }
+            updateNotification("$stage ($countryLong)...")
+          },
+          onByteCount = { inBytes, outBytes ->
+            VpnStateStore.update { prev ->
+              prev.copy(bytesIn = inBytes, bytesOut = outBytes)
+            }
+          },
+          onFailureOrExit = { reason ->
+            running.set(false)
+            VpnStateStore.update { prev ->
+              prev.copy(
+                status = TunnelStatus.DISCONNECTED,
+                stage = if (reason != null) "error" else "idle",
+                error = reason,
+                localIp = null,
+                dnsServers = emptyList(),
+                connectedAt = null,
+              )
+            }
+            stopForegroundCompat()
+            stopSelf()
+          },
+        )
+
+        if (!client.bind()) {
+          throw IllegalStateException("Failed to open OpenVPN management socket.")
+        }
+        mgmtClient = client
+
+        val pb = ProcessBuilder(ovpnExec.absolutePath, "--config", configFile.absolutePath)
+        pb.directory(cacheDir)
+        val existingLd = pb.environment()["LD_LIBRARY_PATH"]
+        pb.environment()["LD_LIBRARY_PATH"] = if (existingLd.isNullOrBlank()) nativeDir else "$nativeDir:$existingLd"
+        pb.redirectErrorStream(true)
+
+        val proc = pb.start()
+        ovpnProcess = proc
+
+        // Drain stdout/stderr so child process never blocks on pipe buffer.
+        Thread({
+          try {
+            proc.inputStream.bufferedReader().useLines { lines ->
+              lines.forEach { line ->
+                Log.d(TAG, "ovpn: $line")
+              }
+            }
+          } catch (_: Exception) {}
+        }, "veilora-ovpn-log").start()
+
+        client.runLoop()
+        proc.waitFor()
+      } catch (e: Exception) {
+        Log.e(TAG, "Tunnel error: ${e.message}", e)
+        running.set(false)
+        VpnStateStore.update { prev ->
+          prev.copy(
+            status = TunnelStatus.DISCONNECTED,
+            stage = "error",
+            error = e.message ?: "Failed to start OpenVPN.",
+            localIp = null,
+            dnsServers = emptyList(),
+            connectedAt = null,
+          )
+        }
+        stopForegroundCompat()
+        stopSelf()
+      } finally {
+        configFile.delete()
+        socketFile.delete()
+      }
+    }, "veilora-vpn-runner")
+
+    workerThread = workThread
+    workThread.start()
+  }
+
+  private fun stopTunnel(error: String?) {
+    stopTunnelInternal()
+    VpnStateStore.update { prev ->
+      prev.copy(
+        status = TunnelStatus.DISCONNECTED,
+        stage = if (error != null) "error" else "idle",
+        error = error,
+        localIp = null,
+        dnsServers = emptyList(),
+        bytesIn = 0L,
+        bytesOut = 0L,
+        connectedAt = null,
+      )
+    }
+    stopForegroundCompat()
+    stopSelf()
+  }
+
+  private fun stopTunnelInternal() {
+    running.set(false)
+    mgmtClient?.requestDisconnect()
+    mgmtClient?.close()
+    mgmtClient = null
+    ovpnProcess?.let { proc ->
+      proc.destroy()
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && proc.isAlive) {
+        proc.destroyForcibly()
+      }
+    }
+    ovpnProcess = null
+  }
+
+  private fun createNotificationChannel() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      val channel = NotificationChannel(
+        CHANNEL_ID,
+        "Veilora VPN Status",
+        NotificationManager.IMPORTANCE_LOW,
+      ).apply {
+        description = "Shows active VPN connection status"
+        setShowBadge(false)
+      }
+      nm.createNotificationChannel(channel)
+    }
+  }
+
+  private fun buildNotification(text: String): Notification {
+    val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+    val contentPi = PendingIntent.getActivity(
+      this,
+      0,
+      launchIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    val disconnectIntent = Intent(this, VeiloraVpnService::class.java).apply {
+      action = ACTION_DISCONNECT
+    }
+    val disconnectPi = PendingIntent.getService(
+      this,
+      1,
+      disconnectIntent,
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+
+    return NotificationCompat.Builder(this, CHANNEL_ID)
+      .setContentTitle("Veilora VPN")
+      .setContentText(text)
+      .setSmallIcon(applicationInfo.icon)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setContentIntent(contentPi)
+      .addAction(0, "Disconnect", disconnectPi)
+      .build()
+  }
+
+  private fun startForegroundWithState(text: String) {
+    val notification = buildNotification(text)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+      startForeground(
+        NOTIFICATION_ID,
+        notification,
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+      )
+    } else {
+      startForeground(NOTIFICATION_ID, notification)
+    }
+  }
+
+  private fun updateNotification(text: String) {
+    val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    nm.notify(NOTIFICATION_ID, buildNotification(text))
+  }
+
+  private fun stopForegroundCompat() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+      stopForeground(STOP_FOREGROUND_REMOVE)
+    } else {
+      @Suppress("DEPRECATION")
+      stopForeground(true)
+    }
+  }
+}

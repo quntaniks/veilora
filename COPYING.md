@@ -39,6 +39,14 @@ OpenVPN is distributed as an independent bundled runtime binary (`openvpn.exe`, 
 - **Corresponding Source**: Published as `Veilora-vpn-sources.zip` (and architecture-specific `Veilora-vpn-sources-<arch>.zip`) alongside each release at:
   https://github.com/quntaniks/veilora/releases
 
+### OpenVPN for Android (ics-openvpn)
+Veilora Mobile (Android) bundles the compiled OpenVPN native runtime binaries (`libovpnexec.so`, `libopenvpn.so`) from `ics-openvpn` as an independent child-process executable across `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
+- **Upstream Version**: v0.7.69 (OpenVPN 2.6.x core)
+- **License**: GNU General Public License version 2 (GPLv2) with OpenSSL Special Exception.
+- **Copyright**: Copyright (c) 2012-2026 Arne Schwabe and OpenVPN contributors.
+- **Pinned Artifacts**: `scripts/android-vpn-runtime.lock.json` (staged via `scripts/prepare-android-vpn-runtime.py`).
+- **Corresponding Source**: https://github.com/schwabe/ics-openvpn/archive/refs/tags/v0.7.69.tar.gz and https://github.com/quntaniks/veilora
+
 ### TAP-Windows6 Driver
 - **Version**: 9.27.0
 - **License**: GNU General Public License version 2 (GPLv2).

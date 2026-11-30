@@ -107,8 +107,6 @@ export default function ServersScreen() {
     loadingServers,
     selectedServer,
     selectServer,
-    connect,
-    status,
     refreshServers,
   } = useVPN();
   const [query, setQuery] = useState("");
@@ -128,9 +126,6 @@ export default function ServersScreen() {
   const handleSelect = (server: VPNServer) => {
     Haptics.selectionAsync();
     selectServer(server);
-    if (status === "connected") {
-      connect(server);
-    }
   };
 
   const topInset = Platform.OS === "web" ? 32 : insets.top;

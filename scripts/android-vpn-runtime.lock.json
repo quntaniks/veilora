@@ -1,0 +1,53 @@
+{
+  "engine": "ics-openvpn",
+  "version": "v0.7.69",
+  "openvpnCore": "2.6.x",
+  "license": "GPL-2.0-only WITH OpenSSL-exception",
+  "upstreamRepo": "https://github.com/schwabe/ics-openvpn",
+  "sourceArchiveUrl": "https://github.com/schwabe/ics-openvpn/archive/refs/tags/v0.7.69.tar.gz",
+  "apkUrl": "https://github.com/schwabe/ics-openvpn/releases/download/v0.7.69/ics-openvpn-0.7.69.apk",
+  "apkSha256": "883b90c4640c94ed3fc1fb6e078341d85276fb66cecb277cb8cd4c3ba4426efb",
+  "minSdk": 23,
+  "abis": {
+    "arm64-v8a": {
+      "libovpnexec.so": {
+        "sha256": "617735ab801356133c23a3ac4ad4b2a203b5a7aa402da8898cebc1b983335bff",
+        "size": 4032
+      },
+      "libopenvpn.so": {
+        "sha256": "4c5ddcc23021293bcc868057ab946f311822fdabc0f8ed2138b9c835331e6ccb",
+        "size": 6891856
+      }
+    },
+    "armeabi-v7a": {
+      "libovpnexec.so": {
+        "sha256": "5321435e6ee0cc18f9d7b3d5096c9ecdfdd0d0a5b129d0eb31f7a03217f3197d",
+        "size": 2844
+      },
+      "libopenvpn.so": {
+        "sha256": "62f35bc0a62dc04e97c6656dfe7f321a0ed17aee2ab254f0fc5f9226ee65e93f",
+        "size": 4565552
+      }
+    },
+    "x86": {
+      "libovpnexec.so": {
+        "sha256": "b65ab25fc3b54c5781c4b61ed506f6318d5277e0889169d83f0a8ba5489804bf",
+        "size": 2876
+      },
+      "libopenvpn.so": {
+        "sha256": "6015a56d3c51f427f10ffbd7841e9785fe26d2fb812ab285df420e4c67ff1fc2",
+        "size": 6484548
+      }
+    },
+    "x86_64": {
+      "libovpnexec.so": {
+        "sha256": "3e2292290edc915f0d8a70905b931122913aac16f69bf903002a14fad19b40d6",
+        "size": 3944
+      },
+      "libopenvpn.so": {
+        "sha256": "c5b34467208e3db27e808b17e690591162caa5b553578b778c6b461c8416fea6",
+        "size": 7918720
+      }
+    }
+  }
+}

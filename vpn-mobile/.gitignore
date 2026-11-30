@@ -10,8 +10,12 @@ web-build/
 expo-env.d.ts
 
 # Native
-ios/
-android/
+/ios/
+/android/
+build/
+.cache/
+/modules/veilora-vpn/android/src/main/jniLibs/
+/modules/veilora-vpn/android/src/main/assets/notices/
 *.orig.*
 *.jks
 *.p8

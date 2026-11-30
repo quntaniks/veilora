@@ -17,22 +17,34 @@ import { VPNProtocol, useVPN } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
 
 const PROTOCOLS: { value: VPNProtocol; label: string; desc: string }[] = [
-  { value: "openvpn-udp", label: "OpenVPN UDP", desc: "Fastest performance, ideal for general browsing" },
-  { value: "openvpn-tcp", label: "OpenVPN TCP", desc: "Reliable fallback, bypasses restrictive firewalls" },
-  { value: "softether", label: "SoftEther", desc: "High-throughput protocol with NAT traversal" },
+  {
+    value: "auto",
+    label: "OpenVPN (Server Profile)",
+    desc: "Use the UDP or TCP port advertised by the selected server",
+  },
+  {
+    value: "openvpn-udp",
+    label: "OpenVPN UDP",
+    desc: "Force UDP transport when supported by the server",
+  },
+  {
+    value: "openvpn-tcp",
+    label: "OpenVPN TCP",
+    desc: "Force TCP transport for restrictive networks",
+  },
 ];
 
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { settings, updateSettings } = useVPN();
+  const { settings, updateSettings, openVPNSettings } = useVPN();
 
   const topInset = Platform.OS === "web" ? 32 : insets.top;
   const bottomInset = Platform.OS === "web" ? 32 : insets.bottom;
 
-  const handleToggle = (key: "killSwitch" | "autoConnect" | "customDns") => {
+  const handleToggleCustomDns = () => {
     Haptics.selectionAsync();
-    updateSettings({ [key]: !settings[key] });
+    updateSettings({ customDns: !settings.customDns });
   };
 
   const handleSelectProtocol = (protocol: VPNProtocol) => {
@@ -49,17 +61,15 @@ export default function SettingsScreen() {
       }}
       showsVerticalScrollIndicator={false}
     >
-      {/* Apple HIG Large Title */}
       <View style={styles.headerArea}>
         <Text style={[styles.largeTitle, { color: colors.foreground }]}>Settings</Text>
         <Text style={[styles.subheadline, { color: colors.mutedForeground }]}>
-          Preferences and network protocols
+          OpenVPN transport, DNS, and Android VPN controls
         </Text>
       </View>
 
-      {/* Section: Protocol */}
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
-        PROTOCOL
+        SUPPORTED PROTOCOL
       </Text>
       <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
         {PROTOCOLS.map((p, index) => {
@@ -100,76 +110,10 @@ export default function SettingsScreen() {
         })}
       </View>
 
-      {/* Section: Connection & Security */}
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
-        SECURITY & TUNNEL
+        TUNNEL & DNS
       </Text>
       <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
-        {/* Kill Switch */}
-        <View style={styles.settingRow}>
-          <View
-            style={[
-              styles.iconBadge,
-              { backgroundColor: settings.killSwitch ? colors.primary + "18" : colors.secondary },
-            ]}
-          >
-            <Feather
-              name="lock"
-              size={17}
-              color={settings.killSwitch ? colors.primary : colors.mutedForeground}
-            />
-          </View>
-          <View style={styles.settingInfo}>
-            <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-              Kill Switch
-            </Text>
-            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-              Block non-VPN traffic on disconnect
-            </Text>
-          </View>
-          <Switch
-            value={settings.killSwitch}
-            onValueChange={() => handleToggle("killSwitch")}
-            trackColor={{ false: colors.secondary, true: colors.primary }}
-            thumbColor="#ffffff"
-          />
-        </View>
-
-        <View style={[styles.indentedDivider, { backgroundColor: colors.border }]} />
-
-        {/* Auto Connect */}
-        <View style={styles.settingRow}>
-          <View
-            style={[
-              styles.iconBadge,
-              { backgroundColor: settings.autoConnect ? colors.primary + "18" : colors.secondary },
-            ]}
-          >
-            <Feather
-              name="zap"
-              size={17}
-              color={settings.autoConnect ? colors.primary : colors.mutedForeground}
-            />
-          </View>
-          <View style={styles.settingInfo}>
-            <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-              Auto Connect
-            </Text>
-            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-              Connect automatically on app launch
-            </Text>
-          </View>
-          <Switch
-            value={settings.autoConnect}
-            onValueChange={() => handleToggle("autoConnect")}
-            trackColor={{ false: colors.secondary, true: colors.primary }}
-            thumbColor="#ffffff"
-          />
-        </View>
-
-        <View style={[styles.indentedDivider, { backgroundColor: colors.border }]} />
-
-        {/* Custom DNS */}
         <View style={styles.settingRow}>
           <View
             style={[
@@ -185,22 +129,47 @@ export default function SettingsScreen() {
           </View>
           <View style={styles.settingInfo}>
             <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-              Custom DNS
+              Custom Tunnel DNS
             </Text>
             <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-              Use a dedicated secure DNS resolver
+              Override server-pushed DNS inside the Android VPN tunnel
             </Text>
           </View>
           <Switch
             value={settings.customDns}
-            onValueChange={() => handleToggle("customDns")}
+            onValueChange={handleToggleCustomDns}
             trackColor={{ false: colors.secondary, true: colors.primary }}
             thumbColor="#ffffff"
           />
         </View>
+
+        <View style={[styles.indentedDivider, { backgroundColor: colors.border }]} />
+
+        <Pressable
+          onPress={() => {
+            Haptics.selectionAsync();
+            void openVPNSettings();
+          }}
+          style={({ pressed }) => [
+            styles.settingRow,
+            { opacity: pressed ? 0.7 : 1 },
+          ]}
+        >
+          <View style={[styles.iconBadge, { backgroundColor: colors.secondary }]}>
+            <Feather name="lock" size={17} color={colors.mutedForeground} />
+          </View>
+          <View style={styles.settingInfo}>
+            <Text style={[styles.rowTitle, { color: colors.foreground }]}>
+              Android Always-On & Kill Switch
+            </Text>
+            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
+              Enable &ldquo;Block connections without VPN&rdquo; in Android system settings
+            </Text>
+          </View>
+          <Feather name="external-link" size={17} color={colors.mutedForeground} />
+        </Pressable>
       </View>
 
-      {/* Custom DNS Server Input (when enabled) */}
       {settings.customDns && (
         <>
           <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
@@ -213,7 +182,7 @@ export default function SettingsScreen() {
                 onChangeText={(text) => updateSettings({ dnsServer: text })}
                 placeholder="1.1.1.1"
                 placeholderTextColor={colors.mutedForeground}
-                keyboardType="numeric"
+                keyboardType="numbers-and-punctuation"
                 style={[
                   styles.dnsInput,
                   { color: colors.foreground },
@@ -226,7 +195,6 @@ export default function SettingsScreen() {
         </>
       )}
 
-      {/* Section: About & Info */}
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         ABOUT
       </Text>
@@ -236,32 +204,31 @@ export default function SettingsScreen() {
             Application Version
           </Text>
           <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
-            1.0.0 (Mobile Prototype)
+            1.0.0
           </Text>
         </View>
         <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
         <View style={styles.aboutRow}>
           <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-            Desktop Engine
+            Android VPN Engine
           </Text>
           <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
-            Go 1.26 / Wails v2.11
+            ics-openvpn v0.7.69 (OpenVPN 2.6.x)
           </Text>
         </View>
         <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
         <View style={styles.aboutRow}>
           <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-            License
+            Licenses
           </Text>
           <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
-            MIT Open Source
+            MIT + GPLv2 (OpenVPN)
           </Text>
         </View>
       </View>
 
-      {/* Footer Footnote */}
       <Text style={[styles.footerFootnote, { color: colors.mutedForeground }]}>
-        Veilora is an open-source privacy suite. Configured with Apple Human Interface Guidelines ergonomics.
+        Veilora routes traffic through its bundled OpenVPN runtime via Android VpnService. Full third-party notices are bundled in assets/notices/.
       </Text>
     </ScrollView>
   );
@@ -342,7 +309,7 @@ const styles = StyleSheet.create({
   },
   indentedDivider: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 60, // 16 margin + 32 badge + 12 gap = 60pt indented hairline
+    marginLeft: 60,
   },
   plainDivider: {
     height: StyleSheet.hairlineWidth,
