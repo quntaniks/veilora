@@ -200,7 +200,7 @@ export default function SettingsScreen() {
       </Text>
       <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.aboutRow}>
-          <Text style={[styles.rowTitle, { color: colors.foreground }]}>
+          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
             Application Version
           </Text>
           <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
@@ -209,16 +209,20 @@ export default function SettingsScreen() {
         </View>
         <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
         <View style={styles.aboutRow}>
-          <Text style={[styles.rowTitle, { color: colors.foreground }]}>
+          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
             Android VPN Engine
           </Text>
-          <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
+          <Text
+            style={[styles.aboutValue, { color: colors.mutedForeground }]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
             ics-openvpn v0.7.69 (OpenVPN 2.6.x)
           </Text>
         </View>
         <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
         <View style={styles.aboutRow}>
-          <Text style={[styles.rowTitle, { color: colors.foreground }]}>
+          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
             Licenses
           </Text>
           <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
@@ -333,10 +337,19 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingVertical: 14,
+    gap: 12,
+  },
+  aboutTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: -0.32,
+    flexShrink: 0,
   },
   aboutValue: {
-    fontSize: 14,
+    fontSize: 13,
     fontFamily: "Inter_400Regular",
+    flex: 1,
+    textAlign: "right",
   },
   footerFootnote: {
     fontSize: 13,

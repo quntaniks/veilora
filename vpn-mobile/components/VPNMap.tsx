@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, useWindowDimensions } from "react-native";
 import { SvgXml } from "react-native-svg";
 
 import {
@@ -16,6 +16,10 @@ interface VPNMapProps {
 
 export function VPNMap({ selectedServer, status }: VPNMapProps) {
   const colors = useColors();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+
+  // Responsive map height: scales cleanly between 200 and 280dp based on screen size
+  const mapHeight = Math.min(Math.max(Math.round(screenHeight * 0.28), 200), 280);
 
   // Resolve country code and coordinates
   const countryCode = (selectedServer?.countryShort ?? "US").toUpperCase();
@@ -35,9 +39,10 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
     const pinY = pinData?.y ?? 195.6;
     const targetCountryName = pinData?.name ?? "UnitedStatesofAmerica";
 
-    // Viewport dimensions in SVG coordinates (380 x 340 gives the authentic Proton framing)
-    const viewW = 380;
-    const viewH = 340;
+    // Viewport dimensions in SVG coordinates matching container aspect ratio
+    const viewH = 320;
+    const aspect = screenWidth / Math.max(mapHeight, 1);
+    const viewW = Math.round(viewH * aspect);
     const viewBoxX = Math.round(pinX - viewW / 2);
     const viewBoxY = Math.round(pinY - viewH / 2);
     const viewBox = `${viewBoxX} ${viewBoxY} ${viewW} ${viewH}`;
@@ -62,10 +67,10 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
       });
     }
 
-    // Set SVG viewBox and dimensions
+    // Set SVG viewBox and explicit dimensions for rock-solid Android SVG rendering
     svg = svg.replace(
       /<svg[^>]*>/,
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%">`
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${screenWidth}" height="${mapHeight}">`
     );
 
     // Concentric Proton radar beacon
@@ -96,11 +101,11 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
     svg = svg.replace("</svg>", `${beaconElements}</svg>`);
 
     return svg;
-  }, [pinData, status, beaconColor]);
+  }, [pinData, status, beaconColor, screenWidth, mapHeight]);
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <SvgXml xml={mapSvg} width="100%" height="100%" />
+    <View style={[styles.container, { height: mapHeight, backgroundColor: colors.background }]}>
+      <SvgXml xml={mapSvg} width={screenWidth} height={mapHeight} />
     </View>
   );
 }
@@ -108,7 +113,6 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
 const styles = StyleSheet.create({
   container: {
     width: "100%",
-    height: 350,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",

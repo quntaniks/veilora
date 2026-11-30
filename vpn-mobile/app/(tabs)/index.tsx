@@ -251,6 +251,8 @@ export default function HomeScreen() {
           >
             <Text
               style={[styles.secondaryButtonText, { color: colors.foreground }]}
+              numberOfLines={1}
+              adjustsFontSizeToFit
             >
               Change server
             </Text>
@@ -274,6 +276,7 @@ export default function HomeScreen() {
             <Text
               style={[styles.secondaryButtonText, { color: colors.foreground }]}
               numberOfLines={1}
+              adjustsFontSizeToFit
             >
               {exporting ? "Sharing..." : "Share VPN profile"}
             </Text>
@@ -296,7 +299,7 @@ export default function HomeScreen() {
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               Tunnel IP
             </Text>
-            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1}>
+            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {tunnelInfo.localIp ?? "--"}
             </Text>
           </View>
@@ -305,7 +308,7 @@ export default function HomeScreen() {
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               DNS
             </Text>
-            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1}>
+            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {tunnelInfo.dnsServers[0] ?? "--"}
             </Text>
           </View>
@@ -314,7 +317,7 @@ export default function HomeScreen() {
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               Traffic
             </Text>
-            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1}>
+            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {formatBytes(tunnelInfo.bytesIn + tunnelInfo.bytesOut)}
             </Text>
           </View>
@@ -334,7 +337,7 @@ export default function HomeScreen() {
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Ping
               </Text>
-              <Text style={[styles.telemetryValue, { color: colors.foreground }]}>
+              <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
                 {selectedServer.ping} ms
               </Text>
             </View>
@@ -343,7 +346,7 @@ export default function HomeScreen() {
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Speed
               </Text>
-              <Text style={[styles.telemetryValue, { color: colors.foreground }]}>
+              <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
                 {selectedServer.speedMbps} Mbps
               </Text>
             </View>
@@ -352,7 +355,7 @@ export default function HomeScreen() {
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Sessions
               </Text>
-              <Text style={[styles.telemetryValue, { color: colors.foreground }]}>
+              <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
                 {selectedServer.sessions}
               </Text>
             </View>

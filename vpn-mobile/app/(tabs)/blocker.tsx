@@ -116,7 +116,7 @@ export default function BlockerScreen() {
             <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
               Ads Blocked
             </Text>
-            <Text style={[styles.metricValue, { color: colors.foreground }]}>
+            <Text style={[styles.metricValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {stats.adsBlocked.toLocaleString()}
             </Text>
           </View>
@@ -125,7 +125,7 @@ export default function BlockerScreen() {
             <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
               Trackers
             </Text>
-            <Text style={[styles.metricValue, { color: colors.foreground }]}>
+            <Text style={[styles.metricValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {stats.trackersBlocked.toLocaleString()}
             </Text>
           </View>
@@ -134,7 +134,7 @@ export default function BlockerScreen() {
             <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
               Data Saved
             </Text>
-            <Text style={[styles.metricValue, { color: colors.foreground }]}>
+            <Text style={[styles.metricValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {formatBandwidth(stats.bandwidthSavedKb)}
             </Text>
           </View>
@@ -143,12 +143,18 @@ export default function BlockerScreen() {
 
       {/* Private DNS Setup Card */}
       <View style={[styles.masterCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 20 }]}>
-        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8, gap: 8 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 }}>
             <Feather name="globe" size={18} color={colors.primary} />
-            <Text style={[styles.rowTitle, { color: colors.foreground }]}>Private DNS Provider</Text>
+            <Text style={[styles.rowTitle, { color: colors.foreground }]}>Private DNS</Text>
           </View>
-          <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_500Medium" }}>{dnsHost}</Text>
+          <Text
+            style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_500Medium", flexShrink: 1, textAlign: "right" }}
+            numberOfLines={1}
+            ellipsizeMode="middle"
+          >
+            {dnsHost}
+          </Text>
         </View>
         <Text style={[styles.rowSubtitle, { color: colors.mutedForeground, marginBottom: 12 }]}>
           System-wide ad & tracker blocking for all apps via Android encrypted DNS.

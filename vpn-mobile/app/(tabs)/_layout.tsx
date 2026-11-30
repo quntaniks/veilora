@@ -72,6 +72,8 @@ function AppleHIGTabItem({
             fontFamily: isFocused ? "Inter_600SemiBold" : "Inter_500Medium",
           },
         ]}
+        numberOfLines={1}
+        maxFontSizeMultiplier={1.15}
       >
         {config.label}
       </Text>
@@ -89,6 +91,7 @@ function AppleHIGTabBar({
   const isWeb = Platform.OS === "web";
   // Apple HIG standard 49pt bar height + bottom inset
   const bottomInset = isWeb ? 8 : Math.max(insets.bottom, 8);
+  const totalBarHeight = 49 + bottomInset;
 
   return (
     <View
@@ -97,6 +100,7 @@ function AppleHIGTabBar({
         {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
+          height: totalBarHeight,
           paddingBottom: bottomInset,
         },
       ]}
@@ -154,7 +158,6 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
-    height: 49 + 8, // Apple standard 49pt base height
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 6,
     elevation: 8,
