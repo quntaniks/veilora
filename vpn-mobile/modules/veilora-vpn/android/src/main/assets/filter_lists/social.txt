@@ -1,0 +1,36 @@
+! Title: Veilora Filter List - Social
+! Category: social
+! Total rules: 32
+!
+||addthis.com^
+||ads-api.tiktok.com^
+||alb.reddit.com^
+||an.facebook.com^
+||analytics.tiktok.com^
+||analytics.twitter.com^
+||b-graph.facebook.com^
+||business-api.tiktok.com^
+||byteoversea.com^
+||connect.facebook.net^
+||ct.pinterest.com^
+||events.redditmedia.com^
+||graph.facebook.com^
+||ibytedtos.com^
+||log.pinterest.com^
+||p.twitter.com^
+||pixel.facebook.com^
+||platform.linkedin.com^
+||po.st^
+||px.ads.linkedin.com^
+||redditstatic.com/pixel^
+||rupload.facebook.com^
+||sc-static.net^
+||sharethis.com^
+||snap.licdn.com^
+||static.addtoany.com^
+||static.ads-twitter.com^
+||syndication.twitter.com^
+||t.co^
+||tiktokv.com^
+||tr.snapchat.com^
+||widgets.pinterest.com^

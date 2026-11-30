@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import com.veilora.vpn.engine.ZenFilterEngine
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -46,6 +47,7 @@ class VeiloraVpnService : VpnService() {
 
   override fun onCreate() {
     super.onCreate()
+    ZenFilterEngine.instance.initialize(applicationContext)
     createNotificationChannel()
   }
 
@@ -147,6 +149,7 @@ class VeiloraVpnService : VpnService() {
         .addAddress("10.222.0.1", 32)
         .addDnsServer("10.222.0.1")
         .addRoute("10.222.0.1", 32)
+        .setBlocking(true)
 
       val pfd = builder.establish()
       if (pfd == null) {
@@ -164,11 +167,17 @@ class VeiloraVpnService : VpnService() {
         service = this,
         tunPfd = pfd,
         upstreamDnsIps = listOf("94.140.14.14", "1.1.1.1"),
-        onBlockStats = { adsBlocked, _, lastBlocked ->
+        onBlockStats = { adsBlocked, queriesTotal, lastBlocked, lastCat ->
+          val stats = ZenFilterEngine.instance.getStats()
           VpnStateStore.update { prev ->
             prev.copy(
-              adsBlockedCount = adsBlocked,
+              adsBlockedCount = stats.adsBlocked,
+              trackersBlockedCount = stats.trackersBlocked,
+              malwareBlockedCount = stats.malwareBlocked,
+              queriesTotalCount = queriesTotal,
               lastBlockedDomain = lastBlocked,
+              lastBlockedCategory = lastCat,
+              activeRulesCount = stats.activeRuleCount,
             )
           }
         },

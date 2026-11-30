@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.net.VpnService
 import androidx.core.content.ContextCompat
+import com.veilora.vpn.engine.ZenFilterEngine
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
@@ -22,6 +23,12 @@ class VeiloraVpnModule : Module() {
     Name("VeiloraVpn")
 
     Events("onStateChange")
+
+    OnCreate {
+      appContext.reactContext?.let { ctx ->
+        ZenFilterEngine.instance.initialize(ctx)
+      }
+    }
 
     OnStartObserving {
       stateUnsubscribe?.invoke()
@@ -160,6 +167,31 @@ class VeiloraVpnModule : Module() {
 
     AsyncFunction("getState") {
       return@AsyncFunction VpnStateStore.snapshot().toMap()
+    }
+
+    AsyncFunction("setFilterCategories") { categories: List<String> ->
+      ZenFilterEngine.instance.setEnabledCategories(categories)
+      return@AsyncFunction true
+    }
+
+    AsyncFunction("addCustomRule") { rule: String ->
+      return@AsyncFunction ZenFilterEngine.instance.addCustomRule(rule)
+    }
+
+    AsyncFunction("removeCustomRule") { rule: String ->
+      return@AsyncFunction ZenFilterEngine.instance.removeCustomRule(rule)
+    }
+
+    AsyncFunction("getCustomRules") {
+      return@AsyncFunction ZenFilterEngine.instance.getCustomRules()
+    }
+
+    AsyncFunction("getEngineStats") {
+      return@AsyncFunction ZenFilterEngine.instance.getStats().toMap()
+    }
+
+    AsyncFunction("getRecentBlocked") { limit: Int? ->
+      return@AsyncFunction ZenFilterEngine.instance.getRecentBlocked(limit ?: 20).map { it.toMap() }
     }
   }
 

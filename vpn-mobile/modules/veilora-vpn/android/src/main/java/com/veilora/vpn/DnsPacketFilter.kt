@@ -1,5 +1,7 @@
 package com.veilora.vpn
 
+import com.veilora.vpn.engine.FilterResult
+import com.veilora.vpn.engine.ZenFilterEngine
 import java.net.InetAddress
 import java.nio.ByteBuffer
 
@@ -40,6 +42,9 @@ object DnsPacketFilter {
   )
 
   fun isAdDomain(domain: String): Boolean {
+    val res = ZenFilterEngine.instance.evaluate(domain)
+    if (res is FilterResult.Blocked) return true
+
     val clean = domain.trim().trimEnd('.').lowercase()
     if (clean.isEmpty()) return false
 
@@ -67,6 +72,7 @@ object DnsPacketFilter {
     val domain: String,
     val qType: Int,
     val isBlocked: Boolean,
+    val category: String? = null,
     val transactionId: Short,
   )
 
@@ -122,10 +128,15 @@ object DnsPacketFilter {
     val qType = ((packet[pos].toInt() and 0xFF) shl 8) or (packet[pos + 1].toInt() and 0xFF)
     val domain = domainParts.joinToString(".")
 
+    val filterResult = ZenFilterEngine.instance.evaluate(domain)
+    val isBlocked = filterResult is FilterResult.Blocked
+    val category = (filterResult as? FilterResult.Blocked)?.category
+
     return DnsQuery(
       domain = domain,
       qType = qType,
-      isBlocked = isAdDomain(domain),
+      isBlocked = isBlocked,
+      category = category,
       transactionId = txId,
     )
   }

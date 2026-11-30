@@ -20,7 +20,7 @@ class LocalDnsVpnServer(
   private val service: VeiloraVpnService,
   private val tunPfd: ParcelFileDescriptor,
   private val upstreamDnsIps: List<String> = listOf("94.140.14.14", "1.1.1.1"),
-  private val onBlockStats: (adsBlocked: Long, queriesTotal: Long, lastBlockedDomain: String?) -> Unit,
+  private val onBlockStats: (adsBlocked: Long, queriesTotal: Long, lastBlockedDomain: String?, lastCategory: String?) -> Unit,
 ) {
   companion object {
     private const val TAG = "LocalDnsVpnServer"
@@ -54,7 +54,11 @@ class LocalDnsVpnServer(
       while (running.get()) {
         try {
           val bytesRead = inStream.read(packetBuffer)
-          if (bytesRead <= 0) break
+          if (bytesRead <= 0) {
+            if (!running.get()) break
+            Thread.sleep(10)
+            continue
+          }
 
           val query = DnsPacketFilter.parseDnsQuery(packetBuffer, bytesRead)
           if (query == null) {
@@ -73,7 +77,7 @@ class LocalDnsVpnServer(
                 outStream.flush()
               }
             }
-            onBlockStats(blockedTotal, queriesTotalCount.get(), query.domain)
+            onBlockStats(blockedTotal, queriesTotalCount.get(), query.domain, query.category)
           } else {
             // Forward DNS payload to upstream resolver
             forwardUpstreamAndReply(packetBuffer, bytesRead, outStream)

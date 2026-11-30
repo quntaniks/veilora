@@ -17,7 +17,32 @@ export interface NativeVpnState {
   connectedAt: number | null;
   isBlockerActive?: boolean;
   adsBlockedCount?: number;
+  trackersBlockedCount?: number;
+  malwareBlockedCount?: number;
+  queriesTotalCount?: number;
   lastBlockedDomain?: string | null;
+  lastBlockedCategory?: string | null;
+  activeRulesCount?: number;
+}
+
+export interface NativeBlockedItem {
+  id: string;
+  domain: string;
+  category: string;
+  matchedRule: string;
+  timestamp: number;
+}
+
+export interface NativeEngineStats {
+  totalQueries: number;
+  adsBlocked: number;
+  trackersBlocked: number;
+  malwareBlocked: number;
+  socialBlocked: number;
+  adultBlocked: number;
+  customBlocked: number;
+  bandwidthSavedKb: number;
+  activeRuleCount: number;
 }
 
 export interface ConnectOptions {
@@ -38,6 +63,12 @@ interface VeiloraVpnNativeModule {
   startBlocker(): Promise<void>;
   stopBlocker(): Promise<void>;
   getState(): Promise<NativeVpnState>;
+  setFilterCategories(categories: string[]): Promise<boolean>;
+  addCustomRule(rule: string): Promise<boolean>;
+  removeCustomRule(rule: string): Promise<boolean>;
+  getCustomRules(): Promise<string[]>;
+  getEngineStats(): Promise<NativeEngineStats>;
+  getRecentBlocked(limit?: number): Promise<NativeBlockedItem[]>;
   addListener(
     eventName: "onStateChange",
     listener: (state: NativeVpnState) => void
@@ -98,4 +129,34 @@ export function subscribeVpnState(
   }
   const sub = NativeModule.addListener("onStateChange", listener);
   return () => sub.remove();
+}
+
+export async function setFilterCategories(categories: string[]): Promise<boolean> {
+  if (!NativeModule) return false;
+  return NativeModule.setFilterCategories(categories);
+}
+
+export async function addCustomRule(rule: string): Promise<boolean> {
+  if (!NativeModule) return false;
+  return NativeModule.addCustomRule(rule);
+}
+
+export async function removeCustomRule(rule: string): Promise<boolean> {
+  if (!NativeModule) return false;
+  return NativeModule.removeCustomRule(rule);
+}
+
+export async function getCustomRules(): Promise<string[]> {
+  if (!NativeModule) return [];
+  return NativeModule.getCustomRules();
+}
+
+export async function getEngineStats(): Promise<NativeEngineStats | null> {
+  if (!NativeModule) return null;
+  return NativeModule.getEngineStats();
+}
+
+export async function getRecentBlocked(limit: number = 20): Promise<NativeBlockedItem[]> {
+  if (!NativeModule) return [];
+  return NativeModule.getRecentBlocked(limit);
 }

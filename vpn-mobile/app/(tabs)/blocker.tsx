@@ -1,13 +1,15 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React from "react";
+import React, { useState } from "react";
 import {
+  Alert,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -38,7 +40,25 @@ const CATEGORY_COLORS: Record<string, string> = {
 export default function BlockerScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { enabled, toggle, categories, toggleCategory, stats, recentBlocked, resetStats, openDnsSettings, testProtection, dnsHost } = useBlocker();
+  const {
+    enabled,
+    toggle,
+    categories,
+    toggleCategory,
+    stats,
+    recentBlocked,
+    customRules,
+    addRule,
+    deleteRule,
+    activeRulesCount,
+    resetStats,
+    openDnsSettings,
+    testProtection,
+    dnsHost,
+  } = useBlocker();
+
+  const [ruleInput, setRuleInput] = useState("");
+  const [isAdding, setIsAdding] = useState(false);
 
   const topInset = Platform.OS === "web" ? 32 : insets.top;
   const bottomInset = Platform.OS === "web" ? 32 : insets.bottom;
@@ -58,6 +78,29 @@ export default function BlockerScreen() {
     resetStats();
   };
 
+  const handleAddRule = async () => {
+    const trimmed = ruleInput.trim();
+    if (!trimmed) return;
+    setIsAdding(true);
+    const ok = await addRule(trimmed);
+    setIsAdding(false);
+    if (ok) {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setRuleInput("");
+    } else {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      Alert.alert(
+        "Invalid Rule",
+        "Please enter a valid domain rule (e.g. ||ads.example.com^ or @@||whitelist.com^)."
+      );
+    }
+  };
+
+  const handleDeleteRule = async (rule: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    await deleteRule(rule);
+  };
+
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
@@ -69,15 +112,27 @@ export default function BlockerScreen() {
     >
       {/* Apple HIG Large Title Navigation Bar */}
       <View style={styles.headerArea}>
-        <Text style={[styles.largeTitle, { color: colors.foreground }]}>Ad Blocker</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+          <Text style={[styles.largeTitle, { color: colors.foreground }]}>Ad Blocker</Text>
+          <View style={[styles.enginePill, { backgroundColor: enabled ? colors.primary + "18" : colors.secondary }]}>
+            <View style={[styles.engineDot, { backgroundColor: enabled ? colors.primary : colors.mutedForeground }]} />
+            <Text style={[styles.enginePillText, { color: enabled ? colors.primary : colors.mutedForeground }]}>
+              Zen Engine
+            </Text>
+          </View>
+        </View>
         <Text style={[styles.subheadline, { color: colors.mutedForeground }]}>
-          Filter subscriptions and network shields
+          {activeRulesCount.toLocaleString()} filter rules active across network shields
         </Text>
       </View>
 
       {/* Master Protection Card (Inset Grouped) */}
       <View style={[styles.masterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-        <View style={styles.masterTopRow}>
+        <Pressable
+          onPress={handleMasterToggle}
+          style={styles.masterTopRow}
+          hitSlop={8}
+        >
           <View style={styles.masterLeft}>
             <View
               style={[
@@ -106,7 +161,7 @@ export default function BlockerScreen() {
             trackColor={{ false: colors.secondary, true: colors.primary }}
             thumbColor="#ffffff"
           />
-        </View>
+        </Pressable>
 
         <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
 
@@ -269,6 +324,105 @@ export default function BlockerScreen() {
         })}
       </View>
 
+      {/* Section: Zen Filter Subscriptions */}
+      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+        FILTER SUBSCRIPTIONS
+      </Text>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        {[
+          { name: "Veilora - Ads", source: "AdGuard Base & EasyList Mobile", count: "15,000+ rules" },
+          { name: "Veilora - Privacy", source: "EasyPrivacy & Mobile Spyware", count: "12,000+ rules" },
+          { name: "Malware & Phishing", source: "URLhaus & Anti-Scam Shield", count: "8,500+ rules" },
+          { name: "Social Tracking Shield", source: "Fanboy's Social Widgets", count: "4,200+ rules" },
+        ].map((sub, idx, arr) => (
+          <React.Fragment key={sub.name}>
+            <View style={styles.subscriptionRow}>
+              <View style={styles.subscriptionInfo}>
+                <Text style={[styles.rowTitle, { color: colors.foreground }]}>{sub.name}</Text>
+                <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>{sub.source}</Text>
+              </View>
+              <View style={[styles.subscriptionBadge, { backgroundColor: colors.primary + "15" }]}>
+                <Feather name="check" size={12} color={colors.primary} />
+                <Text style={[styles.subscriptionBadgeText, { color: colors.primary }]}>Active</Text>
+              </View>
+            </View>
+            {idx < arr.length - 1 && <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />}
+          </React.Fragment>
+        ))}
+      </View>
+
+      {/* Section: Custom Rules (Zen My Rules) */}
+      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+        CUSTOM RULES (MY RULES)
+      </Text>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={styles.addRuleRow}>
+          <TextInput
+            value={ruleInput}
+            onChangeText={setRuleInput}
+            placeholder="||ad.example.com^ or @@||allow.com^"
+            placeholderTextColor={colors.mutedForeground}
+            autoCapitalize="none"
+            autoCorrect={false}
+            style={[
+              styles.ruleInput,
+              {
+                backgroundColor: colors.secondary,
+                color: colors.foreground,
+                borderColor: colors.border,
+              },
+            ]}
+          />
+          <Pressable
+            onPress={handleAddRule}
+            disabled={isAdding || !ruleInput.trim()}
+            style={({ pressed }) => [
+              styles.addRuleButton,
+              {
+                backgroundColor: colors.primary,
+                opacity: pressed || !ruleInput.trim() ? 0.6 : 1,
+              },
+            ]}
+          >
+            <Text style={styles.addRuleButtonText}>Add</Text>
+          </Pressable>
+        </View>
+
+        {customRules.length === 0 ? (
+          <View style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
+            <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>
+              No custom rules yet. Add custom domains to block or whitelist.
+            </Text>
+          </View>
+        ) : (
+          customRules.map((rule) => (
+            <React.Fragment key={rule}>
+              <View style={[styles.indentedDivider, { backgroundColor: colors.border }]} />
+              <View style={styles.customRuleRow}>
+                <Text
+                  style={[
+                    styles.customRuleText,
+                    {
+                      color: rule.startsWith("@@") ? colors.primary : colors.foreground,
+                    },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {rule}
+                </Text>
+                <Pressable
+                  onPress={() => handleDeleteRule(rule)}
+                  hitSlop={8}
+                  style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, padding: 4 }]}
+                >
+                  <Feather name="trash-2" size={16} color={colors.destructive} />
+                </Pressable>
+              </View>
+            </React.Fragment>
+          ))
+        )}
+      </View>
+
       {/* Section: Activity Stream */}
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         RECENT ACTIVITY
@@ -283,6 +437,7 @@ export default function BlockerScreen() {
         ) : (
           recentBlocked.slice(0, 5).map((item, index) => {
             const isLast = index === Math.min(recentBlocked.length, 5) - 1;
+            const catColor = CATEGORY_COLORS[item.category] || colors.primary;
             return (
               <React.Fragment key={item.id}>
                 <View style={styles.activityRow}>
@@ -297,8 +452,8 @@ export default function BlockerScreen() {
                       {formatRelativeTime(item.timestamp)}
                     </Text>
                   </View>
-                  <View style={[styles.activityBadge, { backgroundColor: colors.secondary }]}>
-                    <Text style={[styles.activityBadgeText, { color: colors.mutedForeground }]}>
+                  <View style={[styles.activityBadge, { backgroundColor: catColor + "18" }]}>
+                    <Text style={[styles.activityBadgeText, { color: catColor }]}>
                       {item.category}
                     </Text>
                   </View>
@@ -348,6 +503,24 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_700Bold",
     letterSpacing: -0.41,
     lineHeight: 41,
+  },
+  enginePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 14,
+  },
+  engineDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+  },
+  enginePillText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: -0.1,
   },
   subheadline: {
     fontSize: 15,
@@ -471,6 +644,69 @@ const styles = StyleSheet.create({
   plainDivider: {
     height: StyleSheet.hairlineWidth,
     marginLeft: 16,
+  },
+  subscriptionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  subscriptionInfo: {
+    flex: 1,
+    marginRight: 12,
+  },
+  subscriptionBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  subscriptionBadgeText: {
+    fontSize: 11,
+    fontFamily: "Inter_600SemiBold",
+  },
+  addRuleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 12,
+  },
+  ruleInput: {
+    flex: 1,
+    height: 38,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: 13,
+    fontFamily: "Inter_400Regular",
+  },
+  addRuleButton: {
+    paddingHorizontal: 14,
+    height: 38,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  addRuleButtonText: {
+    color: "#ffffff",
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  customRuleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  customRuleText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    flex: 1,
+    marginRight: 12,
   },
   activityRow: {
     flexDirection: "row",

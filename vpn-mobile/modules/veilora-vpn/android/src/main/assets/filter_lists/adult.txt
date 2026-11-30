@@ -1,0 +1,28 @@
+! Title: Veilora Filter List - Adult
+! Category: adult
+! Total rules: 24
+!
+||ads.trafficjunky.net^
+||adultfriendfinder.com^
+||bongacams.com^
+||cams.com^
+||chaturbate.com^
+||eporner.com^
+||eroadvertising.com^
+||fleshlight.com^
+||flirt4free.com^
+||juicyads.com^
+||livejasmin.com^
+||plugrush.com^
+||pornhub.com^
+||redtube.com^
+||spankbang.com^
+||stripchat.com^
+||syndication.exoclick.com^
+||tnaflix.com^
+||trafficfactory.biz^
+||tube8.com^
+||xhamster.com^
+||xnxx.com^
+||xvideos.com^
+||youporn.com^
