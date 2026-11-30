@@ -164,9 +164,9 @@ export const MorphHero: React.FC = () => {
         position: 'relative',
         zIndex: 1,
         width: '100%',
-        maxWidth: '1040px',
+        maxWidth: '1160px',
         margin: '0 auto',
-        padding: '52px 20px 36px',
+        padding: '56px 24px 40px',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -176,13 +176,13 @@ export const MorphHero: React.FC = () => {
       {/* Hero Typography Sentence with Inline Torph Chips */}
       <h1
           style={{
-            fontSize: 'clamp(24px, 3.8vw, 40px)',
+            fontSize: 'clamp(28px, 3.6vw, 48px)',
             fontWeight: 500,
             lineHeight: 1.35,
             color: '#0f172a',
             letterSpacing: '-0.02em',
             margin: 0,
-            maxWidth: '920px',
+            maxWidth: '980px',
           }}
         >
           A private shield for{' '}
@@ -201,10 +201,10 @@ export const MorphHero: React.FC = () => {
         {/* Concise Description */}
         <p
           style={{
-            fontSize: 'clamp(15px, 2vw, 18px)',
+            fontSize: 'clamp(16px, 1.5vw, 19px)',
             lineHeight: 1.55,
             color: '#6e6e73',
-            maxWidth: '560px',
+            maxWidth: '640px',
             margin: '24px auto 32px',
             fontWeight: 400,
             letterSpacing: '-0.01em',

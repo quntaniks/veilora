@@ -101,7 +101,7 @@ export function SafariDemo({
     <div
       style={{
         width: '100%',
-        maxWidth: 'min(960px, 92vw, calc((100vh - 120px) * 1.90))',
+        maxWidth: 'min(1140px, 92vw)',
         margin: '0 auto 60px',
         padding: '0 16px',
         display: 'flex',
