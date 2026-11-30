@@ -25,6 +25,7 @@ tasks:
     cmds:
       - python scripts/verify-packaging-compliance.py --allow-empty
       - python scripts/test_vpn_packaging.py
+      - python scripts/test_windows_upgrade.py
 
   test-go:
     desc: Run Go tests.

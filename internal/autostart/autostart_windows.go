@@ -47,7 +47,32 @@ func (m Manager) IsEnabled() (enabled bool, err error) {
 		return false, fmt.Errorf("get string value: %w", err)
 	}
 
-	return strings.HasPrefix(value, execPath), nil // Use strings.HasPrefix to account for --start and any other future potential cli flags.
+	return isAutostartCommandMatch(value, execPath), nil
+}
+
+func startCommand(path string) string { return `"` + path + `" --start --hidden` }
+
+// isAutostartCommandMatch checks whether the registry autostart value matches
+// the current executable path, accommodating quoted paths, legacy unquoted paths,
+// and case-insensitivity on Windows.
+func isAutostartCommandMatch(value, execPath string) bool {
+	v := strings.TrimSpace(value)
+	if v == "" || execPath == "" {
+		return false
+	}
+	if strings.EqualFold(v, startCommand(execPath)) || strings.EqualFold(v, execPath+" --start --hidden") {
+		return true
+	}
+	quoted := `"` + execPath + `"`
+	if strings.HasPrefix(strings.ToLower(v), strings.ToLower(quoted)) {
+		rest := v[len(quoted):]
+		return rest == "" || strings.HasPrefix(rest, " ")
+	}
+	if strings.HasPrefix(strings.ToLower(v), strings.ToLower(execPath)) {
+		rest := v[len(execPath):]
+		return rest == "" || strings.HasPrefix(rest, " ")
+	}
+	return false
 }
 
 func (m Manager) Enable() (err error) {
@@ -74,7 +99,7 @@ func (m Manager) Enable() (err error) {
 	}
 	defer key.Close()
 
-	cmd := execPath + " " + "--start" + " " + "--hidden"
+	cmd := startCommand(execPath)
 
 	if err := key.SetStringValue(regKey, cmd); err != nil {
 		return fmt.Errorf("set string value: %w", err)

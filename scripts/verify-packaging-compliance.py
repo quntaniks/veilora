@@ -20,6 +20,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import struct
 import subprocess
 import sys
 import tarfile
@@ -167,6 +168,113 @@ def verify_embedded_payloads(executable: bytes, payloads: tuple[Path, ...], pack
             raise AssertionError(f"{package.name}: Veilora.exe is missing the exact runtime {payload.name}")
 
 
+def verify_windows_executable_resources(data: bytes, source_name: str, require_as_invoker: bool = True) -> dict[str, str]:
+    """Verifies that a Windows Veilora.exe PE binary embeds:
+    1. RT_GROUP_ICON (14) at resource ID 3 (the icon ID loaded by Wails runtime winc.AppIconID = 3)
+    2. RT_ICON (3) image entries
+    3. RT_MANIFEST (24) at resource ID 1 containing requestedExecutionLevel level="asInvoker"
+    """
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        raise AssertionError(f"{source_name} is not a valid Windows PE binary (missing MZ header)")
+
+    e_lfanew = struct.unpack_from("<I", data, 0x3C)[0]
+    if len(data) < e_lfanew + 4 or data[e_lfanew : e_lfanew + 4] != b"PE\x00\x00":
+        raise AssertionError(f"{source_name} is not a valid Windows PE binary (missing PE signature)")
+
+    opt_header_offset = e_lfanew + 24
+    if len(data) < opt_header_offset + 2:
+        raise AssertionError(f"{source_name} truncated PE optional header")
+    magic = struct.unpack_from("<H", data, opt_header_offset)[0]
+    num_sections = struct.unpack_from("<H", data, e_lfanew + 6)[0]
+
+    # DataDirectory[2] is the Resource Directory table
+    rsrc_entry_offset = opt_header_offset + (112 if magic == 0x20B else 96) + 16
+    if len(data) < rsrc_entry_offset + 8:
+        raise AssertionError(f"{source_name} truncated PE DataDirectory")
+    rsrc_rva, rsrc_sz = struct.unpack_from("<II", data, rsrc_entry_offset)
+    if rsrc_rva == 0 or rsrc_sz == 0:
+        raise AssertionError(f"{source_name} has no resource section (RVA={rsrc_rva}, Size={rsrc_sz})")
+
+    sections_offset = opt_header_offset + (240 if magic == 0x20B else 224)
+
+    def rva_to_raw(rva: int) -> int | None:
+        for i in range(num_sections):
+            sec = data[sections_offset + i * 40 : sections_offset + (i + 1) * 40]
+            if len(sec) < 40:
+                break
+            vsize, vrva, raw_size, raw_ptr = struct.unpack_from("<IIII", sec, 8)
+            if vrva <= rva < vrva + max(vsize, raw_size):
+                return raw_ptr + (rva - vrva)
+        return None
+
+    rsrc_raw_offset = rva_to_raw(rsrc_rva)
+    if rsrc_raw_offset is None or rsrc_raw_offset + 16 > len(data):
+        raise AssertionError(f"{source_name} resource directory offset could not be mapped from RVA 0x{rsrc_rva:X}")
+
+    named_entries, id_entries = struct.unpack_from("<HH", data, rsrc_raw_offset + 12)
+    types: dict[int, dict[int, tuple[int, bytes]]] = {}
+    for i in range(named_entries + id_entries):
+        entry_offset = rsrc_raw_offset + 16 + i * 8
+        if entry_offset + 8 > len(data):
+            break
+        type_id, offset_to_data = struct.unpack_from("<II", data, entry_offset)
+        dir_offset = rsrc_raw_offset + (offset_to_data & 0x7FFFFFFF)
+        if dir_offset + 16 > len(data):
+            continue
+        n_named, n_id = struct.unpack_from("<HH", data, dir_offset + 12)
+        names: dict[int, tuple[int, bytes]] = {}
+        for j in range(n_named + n_id):
+            e_off = dir_offset + 16 + j * 8
+            if e_off + 8 > len(data):
+                break
+            res_id, sub_off = struct.unpack_from("<II", data, e_off)
+            sub_dir_off = rsrc_raw_offset + (sub_off & 0x7FFFFFFF)
+            if sub_dir_off + 16 > len(data):
+                continue
+            l_named, l_id = struct.unpack_from("<HH", data, sub_dir_off + 12)
+            for k in range(l_named + l_id):
+                leaf_entry = sub_dir_off + 16 + k * 8
+                if leaf_entry + 8 > len(data):
+                    break
+                lang_id, leaf_off = struct.unpack_from("<II", data, leaf_entry)
+                leaf_data_off = rsrc_raw_offset + (leaf_off & 0x7FFFFFFF)
+                if leaf_data_off + 8 > len(data):
+                    continue
+                data_rva, data_size = struct.unpack_from("<II", data, leaf_data_off)
+                raw_data_offset = rva_to_raw(data_rva)
+                res_content = data[raw_data_offset : raw_data_offset + data_size] if raw_data_offset else b""
+                names[res_id] = (data_size, res_content)
+        types[type_id] = names
+
+    # 1. RT_GROUP_ICON (14) must have resource ID 3 (Wails window icon requirement)
+    if 14 not in types or 3 not in types[14]:
+        found_group_ids = list(types.get(14, {}).keys())
+        raise AssertionError(
+            f"{source_name} missing RT_GROUP_ICON resource ID 3 (Wails window icon requirement). Found group icon IDs: {found_group_ids}"
+        )
+
+    # 2. RT_ICON (3) must have at least one icon entry
+    if 3 not in types or not types[3]:
+        raise AssertionError(f"{source_name} missing RT_ICON resource entries")
+
+    # 3. RT_MANIFEST (24) must have resource ID 1 and requestedExecutionLevel asInvoker
+    if 24 not in types or 1 not in types[24]:
+        found_manifest_ids = list(types.get(24, {}).keys())
+        raise AssertionError(
+            f"{source_name} missing RT_MANIFEST resource ID 1. Found manifest IDs: {found_manifest_ids}"
+        )
+    manifest_bytes = types[24][1][1]
+    manifest_str = manifest_bytes.decode("utf-8", errors="ignore")
+    if require_as_invoker:
+        if 'level="asInvoker"' not in manifest_str and "level='asInvoker'" not in manifest_str:
+            raise AssertionError(
+                f"{source_name} RT_MANIFEST does not specify requestedExecutionLevel level=\"asInvoker\" (preserves normal sign-in behavior). Manifest: {manifest_str[:250]}..."
+            )
+
+    print(f"       Verified PE resources in {source_name}: RT_GROUP_ICON ID 3, RT_ICON entries, RT_MANIFEST ID 1 asInvoker")
+    return {"manifest": manifest_str, "group_icon_id": "3"}
+
+
 def inspect_single_package(path: Path, payloads: tuple[Path, ...] = ()) -> dict[str, str]:
     """Inspects a single package (ZIP, tarball, or NSIS installer), verifying required files and notices."""
     if not path.is_file():
@@ -190,8 +298,13 @@ def inspect_single_package(path: Path, payloads: tuple[Path, ...] = ()) -> dict[
                 if not any(n.endswith(".exe") or n == "Veilora" for n in base_names):
                     raise AssertionError(f"ZIP package {path.name} missing main executable (entries: {names})")
 
-                if payloads:
-                    verify_embedded_payloads(z.read("Veilora.exe"), payloads, path)
+                exe_entry = next((n for n in names if Path(n).name.lower() in ("veilora.exe", "veilora")), None)
+                if exe_entry and exe_entry.lower().endswith(".exe"):
+                    exe_bytes = z.read(exe_entry)
+                    if payloads:
+                        verify_embedded_payloads(exe_bytes, payloads, path)
+                    if len(exe_bytes) > 4096:
+                        verify_windows_executable_resources(exe_bytes, f"{path.name}!{exe_entry}")
 
                 # Validate readable, non-trivial content
                 copying_data = z.read(next(n for n in names if Path(n).name == "COPYING.md")).decode("utf-8", errors="ignore")
@@ -256,8 +369,11 @@ def inspect_single_package(path: Path, payloads: tuple[Path, ...] = ()) -> dict[
             if "license" not in extracted_files:
                 raise AssertionError(f"NSIS installer {path.name} does not package LICENSE! Found files: {list(extracted_files.keys())}")
 
+            exe_bytes = extracted_files["veilora.exe"].read_bytes()
             if payloads:
-                verify_embedded_payloads(extracted_files["veilora.exe"].read_bytes(), payloads, path)
+                verify_embedded_payloads(exe_bytes, payloads, path)
+            if len(exe_bytes) > 4096:
+                verify_windows_executable_resources(exe_bytes, f"{path.name}!Veilora.exe")
             copying_text = extracted_files["copying.md"].read_text(encoding="utf-8", errors="ignore")
             license_text = extracted_files["license"].read_text(encoding="utf-8", errors="ignore")
 

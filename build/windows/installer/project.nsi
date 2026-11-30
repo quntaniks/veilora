@@ -102,15 +102,46 @@ Section
 
     !insertmacro wails.webview2runtime
 
-    SetOutPath $INSTDIR
-    
+    ; Extract first so cancellation or a locked executable leaves the old version intact.
+    InitPluginsDir
+    SetOutPath "$PLUGINSDIR"
+    AllowSkipFiles off
     !insertmacro wails.files
+
+    CreateDirectory "$INSTDIR"
+    SetOutPath "$INSTDIR"
+    ClearErrors
+    GetTempFileName $0 "$INSTDIR"
+    IfErrors stageFailed
+    System::Call 'kernel32::CopyFileW(w "$PLUGINSDIR\${PRODUCT_EXECUTABLE}", w r0, i 0) i.r1'
+    StrCmp $1 0 stageFailed
+
+    IfFileExists "$INSTDIR\${PRODUCT_EXECUTABLE}" 0 replaceExecutable
+    DetailPrint "Updating the existing Veilora installation..."
+    replaceExecutable:
+    ; MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH, on the same volume.
+    System::Call 'kernel32::MoveFileExW(w r0, w "$INSTDIR\${PRODUCT_EXECUTABLE}", i 9) i.r1'
+    StrCmp $1 0 updateBlocked updateComplete
+    updateBlocked:
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Setup could not replace Veilora.exe. If Veilora is running, choose Quit from its system tray menu, then select Retry. If it is already closed, check write access to the installation folder." /SD IDCANCEL IDRETRY replaceExecutable
+    Delete "$0"
+    Abort "Update canceled. The existing Veilora executable was preserved."
+    stageFailed:
+    Delete "$0"
+    Abort "Setup could not stage the new executable. Check disk space and folder permissions."
+    updateComplete:
 
     File "..\..\..\COPYING.md"
     File "..\..\..\LICENSE"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
+
+    ; Preserve an existing sign-in preference when upgrading from a portable copy.
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora"
+    StrCmp $0 "" skipStartupMigration
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora" '"$INSTDIR\${PRODUCT_EXECUTABLE}" --start --hidden'
+    skipStartupMigration:
 
     !insertmacro wails.writeUninstaller
 SectionEnd
