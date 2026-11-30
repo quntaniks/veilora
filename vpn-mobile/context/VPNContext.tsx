@@ -7,6 +7,7 @@ import React, {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -38,6 +39,22 @@ export interface VPNServer {
   operator: string;
   score: number;
   ovpnConfigBase64?: string;
+  custom?: boolean;
+}
+
+export interface ActiveTunnelServer {
+  id: string | null;
+  name: string | null;
+  countryLong: string | null;
+  countryShort: string | null;
+}
+
+export interface CountryGroup {
+  countryCode: string;
+  countryName: string;
+  serverCount: number;
+  bestServer: VPNServer;
+  minPing: number;
 }
 
 export interface VPNSettings {
@@ -54,24 +71,40 @@ export interface TunnelTelemetry {
   connectedAt: number | null;
 }
 
+export interface ConnectionRecovery {
+  label: string;
+  action: () => Promise<void> | void;
+}
+
 interface VPNContextValue {
   status: VPNStatus;
   stage: string;
+  readableStage: string;
   connectionError: string | null;
+  recoveryAction: ConnectionRecovery | null;
   tunnelInfo: TunnelTelemetry;
   nativeSupported: boolean;
   exporting: boolean;
   selectedServer: VPNServer | null;
+  activeServer: ActiveTunnelServer | null;
   servers: VPNServer[];
+  availableCountries: CountryGroup[];
   loadingServers: boolean;
+  serverRefreshError: string | null;
+  serverSearchQuery: string;
+  setServerSearchQuery: (query: string) => void;
   settings: VPNSettings;
   connect: (server?: VPNServer) => Promise<void>;
   disconnect: () => Promise<void>;
+  switchServer: (server: VPNServer) => Promise<void>;
   exportProfile: () => Promise<void>;
   selectServer: (server: VPNServer) => void;
+  addCustomServer: (server: VPNServer) => Promise<void>;
+  selectCountry: (countryCode: string) => void;
   refreshServers: () => Promise<void>;
   updateSettings: (patch: Partial<VPNSettings>) => void;
   openVPNSettings: () => Promise<void>;
+  dismissError: () => void;
 }
 
 const DEFAULT_SETTINGS: VPNSettings = {
@@ -92,6 +125,7 @@ const STORAGE_KEYS = {
   settings: "@vpn/settings",
   selectedServer: "@vpn/selected_server",
   cachedServers: "@vpn/cached_servers",
+  customServers: "@vpn/custom_servers",
 };
 
 const VPNContext = createContext<VPNContextValue | null>(null);
@@ -112,23 +146,84 @@ function normalizeSettings(raw: Partial<VPNSettings> | null): VPNSettings {
   };
 }
 
+export function formatReadableStage(stage: string): string {
+  if (!stage || stage === "idle") return "";
+  const upper = stage.toUpperCase();
+  if (upper.includes("RESOLVE")) return "Resolving server address...";
+  if (upper.includes("TCP_CONNECT") || upper.includes("WAIT")) return "Connecting to server...";
+  if (upper.includes("AUTH")) return "Verifying credentials...";
+  if (upper.includes("GET_CONFIG")) return "Downloading tunnel configuration...";
+  if (upper.includes("ASSIGN_IP")) return "Configuring network routing...";
+  if (upper.includes("CONNECTED")) return "Secure tunnel established";
+  if (upper.includes("RECONNECTING")) return "Reconnecting tunnel...";
+  if (upper.includes("EXITING")) return "Disconnecting tunnel...";
+  return stage.charAt(0).toUpperCase() + stage.slice(1);
+}
+
+const VPN_GATE_URL = "https://www.vpngate.net/api/iphone/";
+const VPN_GATE_MIRROR = "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror";
+
+async function fetchDirectoryFile(url: string): Promise<string> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(url, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Directory returned HTTP ${response.status}`);
+    return await response.text();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchMirrorDirectory(): Promise<string> {
+  const index = JSON.parse(await fetchDirectoryFile(`${VPN_GATE_MIRROR}/main/latest.json`));
+  const age = Date.now() - Date.parse(index.fetched_at);
+  if (index.schema_version !== 1 || !/^[a-f0-9]{40}$/.test(index.data_commit) ||
+      !Number.isFinite(age) || age < -300_000 || age > 24 * 60 * 60 * 1000) {
+    throw new Error("VPN Gate mirror index is unsupported or stale");
+  }
+  return fetchDirectoryFile(`${VPN_GATE_MIRROR}/${index.data_commit}/data/vpngate.csv`);
+}
+
 export function VPNProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<VPNStatus>("disconnected");
   const [stage, setStage] = useState<string>("idle");
   const [connectionError, setConnectionError] = useState<string | null>(null);
+  const [recoveryAction, setRecoveryAction] = useState<ConnectionRecovery | null>(null);
   const [tunnelInfo, setTunnelInfo] = useState<TunnelTelemetry>(EMPTY_TUNNEL_INFO);
+  const [activeServer, setActiveServer] = useState<ActiveTunnelServer | null>(null);
 
   const [exporting, setExporting] = useState(false);
   const exportInProgress = useRef(false);
   const [selectedServer, setSelectedServer] = useState<VPNServer | null>(null);
-  const [servers, setServers] = useState<VPNServer[]>([]);
+  const [providerServers, setServers] = useState<VPNServer[]>([]);
+  const [customServers, setCustomServers] = useState<VPNServer[]>([]);
+  const servers = useMemo(() => [...customServers, ...providerServers], [customServers, providerServers]);
   const [loadingServers, setLoadingServers] = useState(false);
+  const [serverRefreshError, setServerRefreshError] = useState<string | null>(null);
+  const [serverSearchQuery, setServerSearchQuery] = useState("");
   const [settings, setSettings] = useState<VPNSettings>(DEFAULT_SETTINGS);
 
   const applyNativeState = useCallback((nativeState: NativeVpnState) => {
     setStatus(nativeState.status);
     setStage(nativeState.stage || "idle");
-    setConnectionError(nativeState.error ?? null);
+
+    if (nativeState.status === "connected") {
+      setConnectionError(null);
+      setRecoveryAction(null);
+      setActiveServer({
+        id: nativeState.serverId ?? null,
+        name: nativeState.serverName ?? null,
+        countryLong: nativeState.countryLong ?? null,
+        countryShort: nativeState.countryShort ?? null,
+      });
+    } else if (nativeState.status === "disconnected") {
+      setActiveServer(null);
+      if (nativeState.error) {
+        setConnectionError(nativeState.error);
+      }
+    }
+
     setTunnelInfo({
       localIp: nativeState.localIp ?? null,
       dnsServers: Array.isArray(nativeState.dnsServers) ? nativeState.dnsServers : [],
@@ -142,10 +237,11 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     const unsubscribe = subscribeVpnState(applyNativeState);
     (async () => {
       try {
-        const [savedSettings, savedServer, cachedServers, nativeState] = await Promise.all([
+        const [savedSettings, savedServer, cachedServers, savedCustomServers, nativeState] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.settings),
           AsyncStorage.getItem(STORAGE_KEYS.selectedServer),
-          AsyncStorage.getItem(STORAGE_KEYS.cachedServers),
+          AsyncStorage.getItem(STORAGE_KEYS.cachedServers).catch(() => null),
+          AsyncStorage.getItem(STORAGE_KEYS.customServers),
           getVpnState(),
         ]);
         if (savedSettings) setSettings(normalizeSettings(JSON.parse(savedSettings)));
@@ -154,23 +250,33 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
           const list = JSON.parse(cachedServers);
           if (Array.isArray(list) && list.length > 0) setServers(list);
         }
+        if (savedCustomServers) {
+          const list = JSON.parse(savedCustomServers);
+          if (Array.isArray(list)) setCustomServers(list);
+        }
         if (nativeState) {
           applyNativeState(nativeState);
         }
       } catch {}
+      void refreshServers();
     })();
-    refreshServers();
     return unsubscribe;
   }, [applyNativeState]);
 
   const refreshServers = useCallback(async () => {
     setLoadingServers(true);
+    setServerRefreshError(null);
     try {
-      const res = await fetch("https://www.vpngate.net/api/iphone/", {
-        headers: { "User-Agent": "Veilora/1.0" },
-      });
-      const text = await res.text();
-      const lines = text.split("\n").filter((l) => l && !l.startsWith("*") && !l.startsWith("#"));
+      const feeds = await Promise.allSettled([
+        fetchDirectoryFile(VPN_GATE_URL),
+        fetchMirrorDirectory(),
+      ]);
+      const lines = feeds.flatMap((feed) =>
+        feed.status === "fulfilled"
+          ? feed.value.split(/\r?\n/).filter((line) => line && !/^[*#]/.test(line))
+          : []
+      );
+      const seen = new Set<string>();
       const parsed: VPNServer[] = lines
         .map((line) => {
           const cols = line.split(",");
@@ -184,7 +290,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
             hostName: cols[0] ?? "",
             ip: cols[1] ?? "",
             countryLong: cols[5] ?? "",
-            countryShort: cols[6] ?? "",
+            countryShort: (cols[6] ?? "").trim().toUpperCase(),
             ping: isNaN(ping) ? 999 : ping,
             speedMbps: isNaN(speed) ? 0 : speed,
             sessions: parseInt(cols[7] ?? "0", 10),
@@ -194,17 +300,32 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
           } as VPNServer;
         })
         .filter(Boolean)
-        .filter((s) => s!.ip && s!.ping < 600)
-        .sort((a, b) => (b?.score ?? 0) - (a?.score ?? 0))
-        .slice(0, 50) as VPNServer[];
+        .filter((s) => s!.ip && s!.ovpnConfigBase64 && /^[A-Z]{2}$/.test(s!.countryShort))
+        .filter((server) => {
+          if (!server || seen.has(server.id)) return false;
+          seen.add(server.id);
+          return true;
+        })
+        .sort((a, b) => (b?.score ?? 0) - (a?.score ?? 0)) as VPNServer[];
 
-      if (parsed.length > 0) {
+      if (!parsed.length) throw new Error("Provider returned no usable profiles");
+      {
         setServers(parsed);
         setSelectedServer((prev) => prev ?? parsed[0]);
-        AsyncStorage.setItem(STORAGE_KEYS.cachedServers, JSON.stringify(parsed)).catch(() => {});
+        // Android's SQLite cursor has a finite per-row capacity. Limit only the offline cache.
+        const cachedProfiles: string[] = [];
+        let cacheLength = 2;
+        for (const server of parsed) {
+          const entry = JSON.stringify(server);
+          if (cacheLength + entry.length + 1 > 600_000) break;
+          cachedProfiles.push(entry);
+          cacheLength += entry.length + 1;
+        }
+        AsyncStorage.setItem(STORAGE_KEYS.cachedServers, "[" + cachedProfiles.join(",") + "]").catch(() => {});
       }
     } catch (err) {
       console.warn("Failed to fetch VPNGate servers:", err);
+      setServerRefreshError("Unable to refresh servers. Showing cached list.");
     } finally {
       setLoadingServers(false);
     }
@@ -215,15 +336,21 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       const target = server ?? selectedServer ?? servers[0];
       if (!target) {
         setConnectionError("Select a server first.");
+        setRecoveryAction(null);
         return;
       }
       if (!target.ovpnConfigBase64) {
         setConnectionError("Selected server does not have an OpenVPN profile.");
+        setRecoveryAction({
+          label: "Choose Another Server",
+          action: () => {},
+        });
         return;
       }
 
       setSelectedServer(target);
       setConnectionError(null);
+      setRecoveryAction(null);
 
       if (!isNativeVpnSupported) {
         setConnectionError("Built-in VPN tunnel requires the Android APK build.");
@@ -236,11 +363,16 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
           setStatus("disconnected");
           setStage("idle");
           setConnectionError("Android VPN permission was denied.");
+          setRecoveryAction({
+            label: "Grant Permission",
+            action: () => connect(target),
+          });
           return;
         }
 
         await connectVpn({
           ovpnBase64: target.ovpnConfigBase64,
+          useVpnGateAuth: !target.custom,
           serverId: target.id,
           serverName: target.hostName || target.ip,
           countryLong: target.countryLong,
@@ -254,6 +386,10 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         setStatus("disconnected");
         setStage("error");
         setConnectionError(message);
+        setRecoveryAction({
+          label: "Retry Connection",
+          action: () => connect(target),
+        });
       }
     },
     [selectedServer, servers, settings]
@@ -262,6 +398,9 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   const disconnect = useCallback(async () => {
     setStatus("disconnected");
     setStage("idle");
+    setActiveServer(null);
+    setConnectionError(null);
+    setRecoveryAction(null);
     try {
       await disconnectVpn();
     } catch (err) {
@@ -269,6 +408,19 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       setConnectionError(message);
     }
   }, []);
+
+  const switchServer = useCallback(
+    async (newServer: VPNServer) => {
+      setSelectedServer(newServer);
+      await AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(newServer));
+      if (status === "connected" || status === "connecting") {
+        await disconnect();
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      await connect(newServer);
+    },
+    [status, disconnect, connect]
+  );
 
   const exportProfile = useCallback(async () => {
     if (exportInProgress.current) return;
@@ -301,11 +453,56 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   }, [selectedServer]);
 
   const selectServer = useCallback(async (server: VPNServer) => {
+    // Selecting a server MUST NEVER silently start or interrupt a tunnel.
     setSelectedServer(server);
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(server));
     } catch {}
   }, []);
+
+  const addCustomServer = useCallback(async (server: VPNServer) => {
+    const next = [server, ...customServers.filter((item) => item.id !== server.id)];
+    const serialized = JSON.stringify(next);
+    if (serialized.length > 1_500_000) throw new Error("The saved profile list is full.");
+    await AsyncStorage.setItem(STORAGE_KEYS.customServers, serialized);
+    setCustomServers(next);
+  }, [customServers]);
+
+  const availableCountries = useMemo<CountryGroup[]>(() => {
+    const map = new Map<string, CountryGroup>();
+    for (const s of servers) {
+      if (!s.countryShort) continue;
+      const code = s.countryShort.toUpperCase();
+      const existing = map.get(code);
+      if (!existing) {
+        map.set(code, {
+          countryCode: code,
+          countryName: s.countryLong || code,
+          serverCount: 1,
+          bestServer: s,
+          minPing: s.ping,
+        });
+      } else {
+        existing.serverCount += 1;
+        if (s.ping < existing.minPing) {
+          existing.minPing = s.ping;
+          existing.bestServer = s;
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.minPing - b.minPing);
+  }, [servers]);
+
+  const selectCountry = useCallback(
+    (countryCode: string) => {
+      const code = countryCode.toUpperCase();
+      const group = availableCountries.find((c) => c.countryCode === code);
+      if (group) {
+        selectServer(group.bestServer);
+      }
+    },
+    [availableCountries, selectServer]
+  );
 
   const updateSettings = useCallback(async (patch: Partial<VPNSettings>) => {
     setSettings((prev) => {
@@ -327,26 +524,44 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const dismissError = useCallback(() => {
+    setConnectionError(null);
+    setRecoveryAction(null);
+  }, []);
+
+  const readableStage = formatReadableStage(stage);
+
   return (
     <VPNContext.Provider
       value={{
         status,
         stage,
+        readableStage,
         connectionError,
+        recoveryAction,
         tunnelInfo,
         nativeSupported: isNativeVpnSupported,
         exporting,
         selectedServer,
+        activeServer,
         servers,
+        availableCountries,
         loadingServers,
+        serverRefreshError,
+        serverSearchQuery,
+        setServerSearchQuery,
         settings,
         connect,
         disconnect,
+        switchServer,
         exportProfile,
         selectServer,
+        addCustomServer,
+        selectCountry,
         refreshServers,
         updateSettings,
         openVPNSettings,
+        dismissError,
       }}
     >
       {children}

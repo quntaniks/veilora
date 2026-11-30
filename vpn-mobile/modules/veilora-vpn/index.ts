@@ -47,6 +47,7 @@ export interface NativeEngineStats {
 
 export interface ConnectOptions {
   ovpnBase64: string;
+  useVpnGateAuth?: boolean;
   serverId?: string;
   serverName?: string;
   countryLong?: string;

@@ -1,15 +1,18 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React, { useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Animated,
+  BackHandler,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -28,26 +31,45 @@ export default function HomeScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { width: windowWidth } = useWindowDimensions();
   const {
     status,
-    stage,
+    readableStage,
     connectionError,
+    recoveryAction,
     tunnelInfo,
-    exporting,
     selectedServer,
+    activeServer,
     connect,
     disconnect,
+    switchServer,
     exportProfile,
+    exporting,
+    dismissError,
   } = useVPN();
 
+  const [menuVisible, setMenuVisible] = useState(false);
   const buttonPressAnim = useRef(new Animated.Value(1)).current;
+
+  // Handle hardware Android Back to close modals first
+  useEffect(() => {
+    const onBackPress = () => {
+      if (menuVisible) {
+        setMenuVisible(false);
+        return true;
+      }
+      return false;
+    };
+    const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+    return () => sub.remove();
+  }, [menuVisible]);
 
   const handlePressIn = () => {
     Animated.spring(buttonPressAnim, {
       toValue: 0.97,
-      mass: 0.6,
-      stiffness: 350,
-      damping: 24,
+      mass: 0.5,
+      stiffness: 400,
+      damping: 25,
       useNativeDriver: true,
     }).start();
   };
@@ -55,14 +77,14 @@ export default function HomeScreen() {
   const handlePressOut = () => {
     Animated.spring(buttonPressAnim, {
       toValue: 1,
-      mass: 0.6,
-      stiffness: 350,
-      damping: 24,
+      mass: 0.5,
+      stiffness: 400,
+      damping: 25,
       useNativeDriver: true,
     }).start();
   };
 
-  const handleToggle = () => {
+  const handleMainAction = () => {
     if (status === "disconnected") {
       Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
       void connect();
@@ -79,82 +101,156 @@ export default function HomeScreen() {
     ? colors.connected
     : isConnecting
     ? colors.connecting
-    : colors.destructive;
+    : colors.disconnected;
 
   const topInset = Platform.OS === "web" ? 20 : insets.top;
   const bottomInset = Platform.OS === "web" ? 28 : insets.bottom;
 
-  const countryTitle = selectedServer
-    ? selectedServer.countryLong
-    : "Select a country";
-  const serverCode = selectedServer
+  // Check if selected server is different from active tunnel
+  const hasServerMismatch =
+    isConnected &&
+    activeServer &&
+    selectedServer &&
+    activeServer.id !== selectedServer.id;
+
+  const displayedCountry = selectedServer?.countryLong ?? "Select a country";
+  const displayedServerCode = selectedServer
     ? selectedServer.hostName
       ? selectedServer.hostName.split(".")[0].toUpperCase()
       : selectedServer.ip
     : "No server selected";
 
   const subLabelText = isConnected
-    ? "Traffic routed through OpenVPN tunnel"
+    ? `Secure tunnel active${activeServer?.countryLong ? ` via ${activeServer.countryLong}` : ""}`
     : isConnecting
-    ? stage || "Negotiating tunnel..."
-    : "Tap Connect to start the built-in OpenVPN tunnel";
+    ? readableStage || "Negotiating secure tunnel..."
+    : "Tap Connect to start your protected session";
+
+  const isTablet = windowWidth >= 600;
+  const contentWidthStyle = isTablet ? { maxWidth: 540, alignSelf: "center" as const, width: "100%" as const } : {};
 
   return (
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
-      contentContainerStyle={{
-        paddingTop: topInset + 8,
-        paddingBottom: bottomInset + 88,
-      }}
+      contentContainerStyle={[
+        styles.scrollContent,
+        contentWidthStyle,
+        {
+          paddingTop: topInset + 12,
+          paddingBottom: bottomInset + 80,
+        },
+      ]}
       showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.topStatusContainer}>
+      {/* 1. STATUS HEADER: Answers 'Am I connected?' */}
+      <View style={styles.headerRow}>
+        <View style={styles.brandTitleGroup}>
+          <Text style={[styles.brandTitle, { color: colors.foreground }]}>Veilora</Text>
+          <Text style={[styles.statusSubtitle, { color: colors.mutedForeground }]}>
+            {subLabelText}
+          </Text>
+        </View>
+
         <View
           style={[
-            styles.statusPill,
+            styles.statusBadge,
             {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
+              backgroundColor: isConnected
+                ? colors.connected + "15"
+                : isConnecting
+                ? colors.connecting + "18"
+                : colors.destructive + "12",
+              borderColor: statusColor + "40",
             },
           ]}
+          accessible={true}
+          accessibilityRole="text"
+          accessibilityLabel={`Connection status: ${
+            isConnected ? "Connected, protected" : isConnecting ? "Connecting" : "Not connected"
+          }`}
         >
-          <Feather
-            name={isConnected || isConnecting ? "lock" : "unlock"}
-            size={15}
-            color={statusColor}
-            style={styles.statusIcon}
-          />
-          <Text style={[styles.statusText, { color: statusColor }]}>
-            {isConnected
-              ? "Protected"
-              : isConnecting
-              ? "Connecting..."
-              : "Not Protected"}
+          <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
+          <Text style={[styles.statusBadgeText, { color: statusColor }]}>
+            {isConnected ? "Connected" : isConnecting ? "Connecting" : "Not Protected"}
           </Text>
         </View>
       </View>
 
-      <VPNMap selectedServer={selectedServer} status={status} />
-
-      <View style={styles.labelSection}>
-        <Text style={[styles.subLabel, { color: colors.mutedForeground }]}>
-          {subLabelText}
-        </Text>
-      </View>
-
+      {/* Recovery / Error Banner */}
       {connectionError && (
-        <View style={[styles.errorBanner, { backgroundColor: colors.destructive + "18", borderColor: colors.destructive + "33" }]}>
-          <Feather name="alert-circle" size={16} color={colors.destructive} />
-          <Text style={[styles.errorText, { color: colors.destructive }]}>
-            {connectionError}
-          </Text>
+        <View
+          style={[
+            styles.errorBanner,
+            { backgroundColor: colors.destructive + "15", borderColor: colors.destructive + "40" },
+          ]}
+          accessible={true}
+          accessibilityRole="alert"
+        >
+          <Feather name="alert-circle" size={18} color={colors.destructive} />
+          <View style={styles.errorTextGroup}>
+            <Text style={[styles.errorText, { color: colors.foreground }]}>
+              {connectionError}
+            </Text>
+            {recoveryAction && (
+              <Pressable
+                onPress={() => {
+                  Haptics.selectionAsync();
+                  recoveryAction.action();
+                }}
+                style={[styles.recoveryButton, { backgroundColor: colors.destructive }]}
+                accessibilityRole="button"
+                accessibilityLabel={recoveryAction.label}
+              >
+                <Text style={styles.recoveryButtonText}>{recoveryAction.label}</Text>
+              </Pressable>
+            )}
+          </View>
+          <Pressable onPress={dismissError} hitSlop={12} accessibilityLabel="Dismiss error">
+            <Feather name="x" size={16} color={colors.mutedForeground} />
+          </Pressable>
         </View>
       )}
 
-      {/* Apple HIG Inset Grouped Action Card */}
+      {/* Server Mismatch Alert (Connected to Server A, but Server B picked) */}
+      {hasServerMismatch && (
+        <View
+          style={[
+            styles.mismatchBanner,
+            { backgroundColor: colors.primary + "12", borderColor: colors.primary + "30" },
+          ]}
+        >
+          <Feather name="info" size={16} color={colors.primary} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[styles.mismatchText, { color: colors.foreground }]}>
+              Active: {activeServer?.countryLong ?? "Active Tunnel"}
+            </Text>
+            <Text style={[styles.mismatchSubtext, { color: colors.mutedForeground }]}>
+              Selected for next tunnel: {selectedServer?.countryLong}
+            </Text>
+          </View>
+          <Pressable
+            onPress={() => {
+              if (selectedServer) {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                void switchServer(selectedServer);
+              }
+            }}
+            style={[styles.switchButton, { backgroundColor: colors.primary }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Switch tunnel to ${selectedServer?.countryLong}`}
+          >
+            <Text style={styles.switchButtonText}>Switch</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {/* DYNAMIC COUNTRY QUICK TOGGLE ROW (Fetched dynamically from provider) */}
+
+      {/* 2. SERVER CARD: Answers 'Which server am I using?' */}
       <View
         style={[
-          styles.mainCard,
+          styles.serverCard,
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
@@ -164,160 +260,162 @@ export default function HomeScreen() {
         <Pressable
           onPress={() => {
             Haptics.selectionAsync();
-            router.push("/servers");
+            router.push({ pathname: "/servers", params: { returnTo: "vpn" } });
           }}
-          disabled={isConnecting || isConnected}
+          disabled={isConnecting}
           style={({ pressed }) => [
-            styles.serverRow,
-            { opacity: pressed || isConnecting || isConnected ? 0.65 : 1 },
+            styles.serverCardTouch,
+            { opacity: pressed ? 0.7 : 1 },
           ]}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={`Selected server: ${displayedCountry}, ${displayedServerCode}. Tap to choose a server.`}
+          accessibilityHint="Opens Servers"
         >
-          <View style={styles.serverRowLeft}>
+          <View style={styles.serverCardLeft}>
             <CountryFlag
               code={selectedServer?.countryShort ?? "US"}
-              width={32}
-              height={22}
+              width={34}
+              height={24}
               borderRadius={4}
             />
-            <View style={styles.serverTextColumn}>
+            <View style={styles.serverInfoColumn}>
               <Text
-                style={[styles.serverCountryText, { color: colors.foreground }]}
+                style={[styles.serverCountryTitle, { color: colors.foreground }]}
                 numberOfLines={1}
               >
-                {countryTitle}
+                {displayedCountry}
               </Text>
               <Text
-                style={[styles.serverCodeText, { color: colors.mutedForeground }]}
+                style={[styles.serverSubtitle, { color: colors.mutedForeground }]}
                 numberOfLines={1}
               >
-                {serverCode}
+                {displayedServerCode}
+                {selectedServer ? ` · ${selectedServer.ping} ms` : ""}
               </Text>
             </View>
           </View>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
+
+          <View style={styles.serverCardRight}>
+            <View style={[styles.changeChip, { backgroundColor: colors.secondary }]}>
+              <Text style={[styles.changeChipText, { color: colors.foreground }]}>Change server</Text>
+              <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
+            </View>
+          </View>
         </Pressable>
 
-        <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
-
-        <Animated.View style={{ transform: [{ scale: buttonPressAnim }] }}>
-          <Pressable
-            onPress={handleToggle}
-            onPressIn={handlePressIn}
-            onPressOut={handlePressOut}
-            disabled={!selectedServer && status === "disconnected"}
-            style={[
-              styles.primaryButton,
-              {
-                backgroundColor: isConnected
-                  ? colors.secondary
-                  : isConnecting
-                  ? colors.secondary
-                  : colors.primary,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.primaryButtonText,
-                {
-                  color: isConnected
-                    ? colors.destructive
-                    : isConnecting
-                    ? colors.foreground
-                    : colors.primaryForeground,
-                },
-              ]}
-            >
-              {isConnected ? "Disconnect" : isConnecting ? "Cancel" : "Connect"}
-            </Text>
-          </Pressable>
-        </Animated.View>
-
-        <View style={styles.secondaryActionsRow}>
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              router.push("/servers");
-            }}
-            disabled={isConnecting || isConnected}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              styles.secondaryHalf,
-              {
-                backgroundColor: colors.secondary,
-                opacity: pressed || isConnecting || isConnected ? 0.65 : 1,
-              },
-            ]}
-          >
-            <Text
-              style={[styles.secondaryButtonText, { color: colors.foreground }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              Change server
-            </Text>
-          </Pressable>
-
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              void exportProfile();
-            }}
-            disabled={exporting || !selectedServer}
-            style={({ pressed }) => [
-              styles.secondaryButton,
-              styles.secondaryHalf,
-              {
-                backgroundColor: colors.secondary,
-                opacity: pressed || exporting || !selectedServer ? 0.65 : 1,
-              },
-            ]}
-          >
-            <Text
-              style={[styles.secondaryButtonText, { color: colors.foreground }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {exporting ? "Sharing..." : "Share VPN profile"}
-            </Text>
-          </Pressable>
-        </View>
+        {/* Overflow Menu Button */}
+        <Pressable
+          onPress={() => setMenuVisible(true)}
+          style={({ pressed }) => [
+            styles.overflowButton,
+            { opacity: pressed ? 0.6 : 1 },
+          ]}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Server options menu"
+        >
+          <Feather name="more-horizontal" size={20} color={colors.mutedForeground} />
+        </Pressable>
       </View>
 
-      {/* Apple HIG Inset Grouped Telemetry Card */}
+      {/* 3. PRIMARY ACTION: Answers 'What do I tap next?' */}
+      <Animated.View style={{ transform: [{ scale: buttonPressAnim }] }}>
+        <Pressable
+          onPress={handleMainAction}
+          onPressIn={handlePressIn}
+          onPressOut={handlePressOut}
+          disabled={!selectedServer && status === "disconnected"}
+          style={[
+            styles.mainButton,
+            {
+              backgroundColor: isConnected
+                ? colors.secondary
+                : isConnecting
+                ? colors.secondary
+                : colors.primary,
+              borderColor: isConnected ? colors.border : "transparent",
+            },
+          ]}
+          accessible={true}
+          accessibilityRole="button"
+          accessibilityLabel={
+            isConnected
+              ? "Disconnect VPN"
+              : isConnecting
+              ? "Cancel connecting"
+              : `Connect to ${displayedCountry}`
+          }
+        >
+          <Feather
+            name={isConnected ? "power" : isConnecting ? "x" : "shield"}
+            size={18}
+            color={
+              isConnected
+                ? colors.destructive
+                : isConnecting
+                ? colors.foreground
+                : colors.primaryForeground
+            }
+            style={{ marginRight: 8 }}
+          />
+          <Text
+            style={[
+              styles.mainButtonText,
+              {
+                color: isConnected
+                  ? colors.destructive
+                  : isConnecting
+                  ? colors.foreground
+                  : colors.primaryForeground,
+              },
+            ]}
+          >
+            {isConnected ? "Disconnect" : isConnecting ? "Cancel" : "Connect"}
+          </Text>
+        </Pressable>
+      </Animated.View>
+
+      {/* 4. EXPANSIVE RESPONSIVE MAP */}
+      <View style={styles.mapSection}>
+        <VPNMap selectedServer={selectedServer} status={status} />
+      </View>
+
+      {/* 5. TELEMETRY / STATS CARD */}
       {isConnected ? (
         <View
           style={[
             styles.telemetryCard,
-            {
-              backgroundColor: colors.card,
-              borderColor: colors.border,
-            },
+            { backgroundColor: colors.card, borderColor: colors.border },
           ]}
+          accessible={true}
+          accessibilityLabel={`Connected tunnel telemetry: IP ${tunnelInfo.localIp ?? "allocating"}, DNS ${
+            tunnelInfo.dnsServers[0] ?? "default"
+          }, Total traffic ${formatBytes(tunnelInfo.bytesIn + tunnelInfo.bytesOut)}`}
         >
-          <View style={styles.telemetryItem}>
+          <View style={styles.telemetryCol}>
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               Tunnel IP
             </Text>
-            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
-              {tunnelInfo.localIp ?? "--"}
+            <Text style={[styles.telemetryVal, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              {tunnelInfo.localIp ?? "Allocating..."}
             </Text>
           </View>
-          <View style={[styles.verticalDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.telemetryItem}>
+          <View style={[styles.telemetryDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.telemetryCol}>
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               DNS
             </Text>
-            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
-              {tunnelInfo.dnsServers[0] ?? "--"}
+            <Text style={[styles.telemetryVal, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              {tunnelInfo.dnsServers[0] ?? "System"}
             </Text>
           </View>
-          <View style={[styles.verticalDivider, { backgroundColor: colors.border }]} />
-          <View style={styles.telemetryItem}>
+          <View style={[styles.telemetryDivider, { backgroundColor: colors.border }]} />
+          <View style={styles.telemetryCol}>
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               Traffic
             </Text>
-            <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[styles.telemetryVal, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
               {formatBytes(tunnelInfo.bytesIn + tunnelInfo.bytesOut)}
             </Text>
           </View>
@@ -327,41 +425,116 @@ export default function HomeScreen() {
           <View
             style={[
               styles.telemetryCard,
-              {
-                backgroundColor: colors.card,
-                borderColor: colors.border,
-              },
+              { backgroundColor: colors.card, borderColor: colors.border },
             ]}
+            accessible={true}
+            accessibilityLabel={`Server performance: Ping ${selectedServer.ping} milliseconds, Speed ${selectedServer.speedMbps} megabits per second`}
           >
-            <View style={styles.telemetryItem}>
+            <View style={styles.telemetryCol}>
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Ping
               </Text>
-              <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={[styles.telemetryVal, { color: colors.foreground }]} numberOfLines={1}>
                 {selectedServer.ping} ms
               </Text>
             </View>
-            <View style={[styles.verticalDivider, { backgroundColor: colors.border }]} />
-            <View style={styles.telemetryItem}>
+            <View style={[styles.telemetryDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.telemetryCol}>
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Speed
               </Text>
-              <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={[styles.telemetryVal, { color: colors.foreground }]} numberOfLines={1}>
                 {selectedServer.speedMbps} Mbps
               </Text>
             </View>
-            <View style={[styles.verticalDivider, { backgroundColor: colors.border }]} />
-            <View style={styles.telemetryItem}>
+            <View style={[styles.telemetryDivider, { backgroundColor: colors.border }]} />
+            <View style={styles.telemetryCol}>
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Sessions
               </Text>
-              <Text style={[styles.telemetryValue, { color: colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              <Text style={[styles.telemetryVal, { color: colors.foreground }]} numberOfLines={1}>
                 {selectedServer.sessions}
               </Text>
             </View>
           </View>
         )
       )}
+
+      {/* Overflow Options Modal */}
+      <Modal
+        visible={menuVisible}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setMenuVisible(false)}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setMenuVisible(false)}
+        >
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+              Server Options
+            </Text>
+            <Text style={[styles.modalSubtitle, { color: colors.mutedForeground }]}>
+              {displayedCountry} ({displayedServerCode})
+            </Text>
+
+            <View style={[styles.modalDivider, { backgroundColor: colors.border }]} />
+
+            <Pressable
+              onPress={() => {
+                setMenuVisible(false);
+                void exportProfile();
+              }}
+              style={({ pressed }) => [
+                styles.modalRow,
+                { opacity: pressed ? 0.65 : 1 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Share OpenVPN profile"
+            >
+              <Feather name="share-2" size={18} color={colors.primary} />
+              <Text style={[styles.modalRowText, { color: colors.foreground }]}>
+                {exporting ? "Sharing profile..." : "Share VPN profile (.ovpn)"}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setMenuVisible(false);
+                router.push({ pathname: "/servers", params: { returnTo: "vpn" } });
+              }}
+              style={({ pressed }) => [
+                styles.modalRow,
+                { opacity: pressed ? 0.65 : 1 },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Browse all servers"
+            >
+              <Feather name="list" size={18} color={colors.primary} />
+              <Text style={[styles.modalRowText, { color: colors.foreground }]}>
+                Browse all servers
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setMenuVisible(false)}
+              style={[styles.modalCancelButton, { backgroundColor: colors.secondary }]}
+              accessibilityRole="button"
+              accessibilityLabel="Close options"
+            >
+              <Text style={[styles.modalCancelText, { color: colors.foreground }]}>
+                Close
+              </Text>
+            </Pressable>
+          </View>
+        </Pressable>
+      </Modal>
     </ScrollView>
   );
 }
@@ -370,151 +543,256 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  topStatusContainer: {
-    alignItems: "center",
-    marginBottom: 4,
+  scrollContent: {
     paddingHorizontal: 16,
   },
-  statusPill: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 6,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  statusIcon: {
-    marginRight: 6,
-  },
-  statusText: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: -0.2,
-  },
-  labelSection: {
-    paddingHorizontal: 16,
-    marginTop: 4,
-    marginBottom: 8,
-  },
-  subLabel: {
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-    letterSpacing: -0.08,
-  },
-  errorBanner: {
-    marginHorizontal: 16,
-    marginBottom: 10,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-  },
-  mainCard: {
-    marginHorizontal: 16,
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    gap: 12,
-  },
-  serverRow: {
+  headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 2,
-    minHeight: 44,
+    marginBottom: 10,
   },
-  serverRowLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
+  brandTitleGroup: {
+    flex: 1,
+    marginRight: 10,
   },
-  serverTextColumn: {
-    gap: 2,
+  brandTitle: {
+    fontSize: 28,
+    fontFamily: "Inter_700Bold",
+    letterSpacing: -0.5,
+    lineHeight: 34,
   },
-  serverCountryText: {
-    fontSize: 17,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: -0.32,
-  },
-  serverCodeText: {
+  statusSubtitle: {
     fontSize: 13,
     fontFamily: "Inter_400Regular",
-    letterSpacing: -0.08,
+    marginTop: 2,
+    letterSpacing: -0.1,
   },
-  cardDivider: {
-    height: StyleSheet.hairlineWidth,
-    width: "100%",
-  },
-  primaryButton: {
-    height: 50,
-    borderRadius: 12,
+  statusBadge: {
+    flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  primaryButtonText: {
-    fontSize: 17,
+  statusDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    marginRight: 6,
+  },
+  statusBadgeText: {
+    fontSize: 13,
     fontFamily: "Inter_600SemiBold",
     letterSpacing: -0.2,
   },
-  secondaryActionsRow: {
+  errorBanner: {
     flexDirection: "row",
-    gap: 10,
-  },
-  secondaryHalf: {
-    flex: 1,
-  },
-  secondaryButton: {
-    height: 44,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 10,
-  },
-  secondaryButtonText: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: -0.1,
-  },
-  telemetryCard: {
-    marginHorizontal: 16,
-    marginTop: 12,
+    alignItems: "flex-start",
+    padding: 12,
     borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingVertical: 14,
+    marginBottom: 10,
+    gap: 10,
+  },
+  errorTextGroup: {
+    flex: 1,
+    gap: 6,
+  },
+  errorText: {
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    lineHeight: 18,
+  },
+  recoveryButton: {
+    alignSelf: "flex-start",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    marginTop: 4,
+  },
+  recoveryButtonText: {
+    color: "#ffffff",
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+  },
+  mismatchBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 10,
+    gap: 10,
+  },
+  mismatchText: {
+    fontSize: 13,
+    fontFamily: "Inter_600SemiBold",
+  },
+  mismatchSubtext: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+  },
+  switchButton: {
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+  },
+  switchButtonText: {
+    color: "#ffffff",
+    fontFamily: "Inter_600SemiBold",
+    fontSize: 12,
+  },
+  serverCard: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginBottom: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    overflow: "hidden",
+  },
+  serverCardTouch: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 12,
+    paddingLeft: 14,
+    paddingRight: 6,
+    minHeight: 56,
+  },
+  serverCardLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flex: 1,
+  },
+  serverInfoColumn: {
+    flex: 1,
+    gap: 2,
+  },
+  serverCountryTitle: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: -0.2,
+  },
+  serverSubtitle: {
+    fontSize: 12,
+    fontFamily: "Inter_400Regular",
+    letterSpacing: -0.1,
+  },
+  serverCardRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  changeChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingVertical: 5,
+    paddingHorizontal: 9,
+    borderRadius: 8,
+  },
+  changeChipText: {
+    fontSize: 12,
+    fontFamily: "Inter_600SemiBold",
+  },
+  overflowButton: {
+    paddingHorizontal: 12,
+    paddingVertical: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 48,
+    minWidth: 48,
+  },
+  mainButton: {
+    height: 50,
+    borderRadius: 12,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  mainButtonText: {
+    fontSize: 16,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: -0.2,
+  },
+  mapSection: {
+    marginBottom: 10,
+    width: "100%",
+  },
+  telemetryCard: {
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingVertical: 12,
     paddingHorizontal: 16,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
   },
-  telemetryItem: {
-    alignItems: "center",
+  telemetryCol: {
     flex: 1,
-    paddingHorizontal: 4,
+    alignItems: "center",
   },
   telemetryLabel: {
     fontSize: 11,
     fontFamily: "Inter_500Medium",
     textTransform: "uppercase",
     letterSpacing: 0.5,
-    marginBottom: 4,
+    marginBottom: 2,
   },
-  telemetryValue: {
-    fontSize: 16,
+  telemetryVal: {
+    fontSize: 15,
     fontFamily: "Inter_600SemiBold",
     fontVariant: ["tabular-nums"],
     letterSpacing: -0.2,
   },
-  verticalDivider: {
+  telemetryDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 24,
+    height: 22,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "flex-end",
+    padding: 16,
+  },
+  modalCard: {
+    borderRadius: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 16,
+    gap: 12,
+  },
+  modalTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  modalSubtitle: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  modalDivider: {
+    height: StyleSheet.hairlineWidth,
+    width: "100%",
+  },
+  modalRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    paddingVertical: 12,
+    minHeight: 48,
+  },
+  modalRowText: {
+    fontSize: 15,
+    fontFamily: "Inter_500Medium",
+  },
+  modalCancelButton: {
+    height: 48,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  modalCancelText: {
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
   },
 });

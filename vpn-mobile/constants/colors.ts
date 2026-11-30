@@ -1,54 +1,59 @@
-// Apple Human Interface Guidelines (HIG) Semantic Palette
+// Veilora Android Design System Palette
+// Warm off-white in light mode, deep graphite in dark mode, restrained teal primary.
 const colors = {
   light: {
-    text: "#000000",
-    tint: "#00875A",
-    background: "#F2F2F7", // iOS systemGroupedBackground
-    foreground: "#000000", // iOS label
-    card: "#FFFFFF", // iOS secondarySystemGroupedBackground
-    cardForeground: "#000000",
-    primary: "#00875A", // Apple HIG calibrated emerald/mint
+    text: "#1A1B1E",
+    tint: "#0F766E", // Restrained teal
+    background: "#F8F8F6", // Warm off-white
+    foreground: "#1A1B1E", // Deep slate
+    card: "#FFFFFF",
+    cardForeground: "#1A1B1E",
+    primary: "#0F766E", // Restrained teal
     primaryForeground: "#FFFFFF",
-    secondary: "#E5E5EA", // iOS systemGray6
-    secondaryForeground: "#000000",
-    muted: "#E5E5EA",
-    mutedForeground: "#6C6C70", // iOS secondaryLabel
-    accent: "#00875A",
+    secondary: "#ECECE8", // Warm light gray
+    secondaryForeground: "#1A1B1E",
+    muted: "#F0F0EC",
+    mutedForeground: "#6E7179", // Neutral muted text
+    accent: "#0F766E",
     accentForeground: "#FFFFFF",
-    destructive: "#FF3B30", // iOS systemRed
+    destructive: "#DC2626", // Refined crimson
     destructiveForeground: "#FFFFFF",
-    border: "#C6C6C8", // iOS separator
-    input: "#E5E5EA", // iOS tertiarySystemFill
-    connected: "#34C759", // iOS systemGreen
-    connecting: "#FF9500", // iOS systemOrange
-    disconnected: "#FF3B30",
-    cyan: "#00C7BE", // iOS systemTeal / mint
+    border: "#E4E4DE", // Subtle warm separator
+    input: "#ECECE8",
+    connected: "#16A34A", // Pure green
+    connecting: "#D97706", // Amber
+    disconnected: "#DC2626",
+    cyan: "#0D9488",
+    badgeBg: "rgba(15, 118, 110, 0.10)",
+    activeCardBg: "rgba(15, 118, 110, 0.08)",
   },
   dark: {
-    text: "#FFFFFF",
-    tint: "#30D158",
-    background: "#000000", // iOS systemGroupedBackground (dark)
-    foreground: "#FFFFFF", // iOS label (dark)
-    card: "#1C1C1E", // iOS secondarySystemGroupedBackground (dark)
-    cardForeground: "#FFFFFF",
-    primary: "#30D158", // iOS systemGreen (dark)
-    primaryForeground: "#000000",
-    secondary: "#2C2C2E", // iOS systemGray5 (dark)
-    secondaryForeground: "#FFFFFF",
-    muted: "#2C2C2E",
-    mutedForeground: "#8E8E93", // iOS secondaryLabel (dark)
-    accent: "#30D158",
-    accentForeground: "#000000",
-    destructive: "#FF453A", // iOS systemRed (dark)
+    text: "#F4F4F6",
+    tint: "#14B8A6", // Vibrant restrained teal for dark
+    background: "#121316", // Deep graphite
+    foreground: "#F4F4F6", // Crisp off-white
+    card: "#1C1D22", // Deep graphite card
+    cardForeground: "#F4F4F6",
+    primary: "#14B8A6", // Teal
+    primaryForeground: "#0A1E1C",
+    secondary: "#282A32", // Mid graphite
+    secondaryForeground: "#F4F4F6",
+    muted: "#24252C",
+    mutedForeground: "#9498A4", // Readable muted text
+    accent: "#14B8A6",
+    accentForeground: "#0A1E1C",
+    destructive: "#EF4444",
     destructiveForeground: "#FFFFFF",
-    border: "#38383A", // iOS separator (dark)
-    input: "#2C2C2E",
-    connected: "#30D158",
-    connecting: "#FF9F0A", // iOS systemOrange (dark)
-    disconnected: "#FF453A",
-    cyan: "#63E6E2", // iOS systemMint (dark)
+    border: "#2C2E38", // Graphite border
+    input: "#282A32",
+    connected: "#22C55E",
+    connecting: "#F59E0B",
+    disconnected: "#EF4444",
+    cyan: "#2DD4BF",
+    badgeBg: "rgba(20, 184, 166, 0.15)",
+    activeCardBg: "rgba(20, 184, 166, 0.12)",
   },
-  radius: 12, // Apple Inset Grouped card corner radius
+  radius: 12,
 };
 
 export default colors;

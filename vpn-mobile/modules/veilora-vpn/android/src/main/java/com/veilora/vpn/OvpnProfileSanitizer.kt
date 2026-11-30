@@ -139,6 +139,7 @@ object OvpnProfileSanitizer {
     ovpnBase64: String,
     managementSocketPath: String,
     protocolOverride: String? = null,
+    useVpnGateAuth: Boolean = true,
   ): SanitizedProfile {
     val trimmedB64 = ovpnBase64.trim()
     if (trimmedB64.isEmpty()) {
@@ -159,13 +160,14 @@ object OvpnProfileSanitizer {
     }
 
     val rawText = decoded.toString(Charsets.UTF_8)
-    return sanitizeText(rawText, managementSocketPath, protocolOverride)
+    return sanitizeText(rawText, managementSocketPath, protocolOverride, useVpnGateAuth)
   }
 
   fun sanitizeText(
     rawText: String,
     managementSocketPath: String,
     protocolOverride: String? = null,
+    useVpnGateAuth: Boolean = true,
   ): SanitizedProfile {
     val lines = rawText.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     val outLines = mutableListOf<String>()
@@ -311,7 +313,7 @@ object OvpnProfileSanitizer {
     }
 
     // Controlled Veilora management & timeout directives.
-    if (!outLines.any { it.trim().startsWith("auth-user-pass") }) {
+    if (useVpnGateAuth && !outLines.any { it.trim().startsWith("auth-user-pass") }) {
       outLines.add("auth-user-pass")
     }
     outLines.add("persist-tun")

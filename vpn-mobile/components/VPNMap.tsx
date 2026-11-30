@@ -1,5 +1,5 @@
-import React, { useMemo } from "react";
-import { StyleSheet, View, useWindowDimensions } from "react-native";
+import React, { useMemo, useState } from "react";
+import { LayoutChangeEvent, StyleSheet, View, useWindowDimensions } from "react-native";
 import { SvgXml } from "react-native-svg";
 
 import {
@@ -16,32 +16,47 @@ interface VPNMapProps {
 
 export function VPNMap({ selectedServer, status }: VPNMapProps) {
   const colors = useColors();
-  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const [containerWidth, setContainerWidth] = useState<number>(0);
 
-  // Responsive map height: scales cleanly between 200 and 280dp based on screen size
-  const mapHeight = Math.min(Math.max(Math.round(screenHeight * 0.28), 200), 280);
+  const isLandscape = windowWidth > windowHeight;
+  const targetWidth = containerWidth > 0 ? containerWidth : Math.min(windowWidth - 32, 540);
 
-  // Resolve country code and coordinates
+  // Responsive height calculation:
+  // On standard modern Android phones (~800-950dp height), give the map a generous,
+  // expansive visual role (220-260dp) so the world map and radar beacon are prominently visible.
+  // On compact 640dp phones, scale down to 145-155dp so the layout remains clean.
+  const mapHeight = isLandscape
+    ? 120
+    : windowHeight <= 660
+    ? 150
+    : Math.min(Math.max(Math.round(windowHeight * 0.28), 210), 260);
+
   const countryCode = (selectedServer?.countryShort ?? "US").toUpperCase();
   const pinData = COUNTRY_PIN_COORDS[countryCode] ?? COUNTRY_PIN_COORDS.US;
 
-  // Beacon color matching Proton VPN
   const beaconColor =
     status === "connected"
-      ? "#46e3b7"
+      ? colors.connected
       : status === "connecting"
-      ? "#f59e0b"
-      : "#ef4444";
+      ? colors.connecting
+      : colors.disconnected;
 
-  // Build the official Proton SVG with focused viewBox, highlighted country, and beacon
+  const onLayout = (e: LayoutChangeEvent) => {
+    const { width } = e.nativeEvent.layout;
+    if (width > 0 && Math.abs(width - containerWidth) > 2) {
+      setContainerWidth(width);
+    }
+  };
+
   const mapSvg = useMemo(() => {
     const pinX = pinData?.x ?? 274.1;
     const pinY = pinData?.y ?? 195.6;
     const targetCountryName = pinData?.name ?? "UnitedStatesofAmerica";
 
     // Viewport dimensions in SVG coordinates matching container aspect ratio
-    const viewH = 320;
-    const aspect = screenWidth / Math.max(mapHeight, 1);
+    const viewH = Math.round(Math.max(mapHeight, 1) * 1.35);
+    const aspect = Math.max(targetWidth, 1) / Math.max(mapHeight, 1);
     const viewW = Math.round(viewH * aspect);
     const viewBoxX = Math.round(pinX - viewW / 2);
     const viewBoxY = Math.round(pinY - viewH / 2);
@@ -67,13 +82,12 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
       });
     }
 
-    // Set SVG viewBox and explicit dimensions for rock-solid Android SVG rendering
     svg = svg.replace(
       /<svg[^>]*>/,
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${screenWidth}" height="${mapHeight}">`
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="${targetWidth}" height="${mapHeight}">`
     );
 
-    // Concentric Proton radar beacon
+    // Glowing radar beacon with prominent glow radius
     const beaconDefs = `
       <defs>
         <radialGradient id="beaconGlow" cx="50%" cy="50%" r="50%">
@@ -87,13 +101,9 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
     const beaconElements = `
       ${beaconDefs}
       <g id="radarBeacon">
-        <!-- Outer Glowing Aura -->
         <circle cx="${pinX}" cy="${pinY}" r="42" fill="url(#beaconGlow)" />
-        <!-- Middle Dark Disc -->
         <circle cx="${pinX}" cy="${pinY}" r="22" fill="#141525" />
-        <!-- Inner White Ring -->
         <circle cx="${pinX}" cy="${pinY}" r="11" fill="transparent" stroke="#ffffff" stroke-width="2.5" />
-        <!-- Center Solid Dot -->
         <circle cx="${pinX}" cy="${pinY}" r="5.5" fill="${beaconColor}" />
       </g>
     `;
@@ -101,11 +111,24 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
     svg = svg.replace("</svg>", `${beaconElements}</svg>`);
 
     return svg;
-  }, [pinData, status, beaconColor, screenWidth, mapHeight]);
+  }, [pinData, beaconColor, targetWidth, mapHeight]);
 
   return (
-    <View style={[styles.container, { height: mapHeight, backgroundColor: colors.background }]}>
-      <SvgXml xml={mapSvg} width={screenWidth} height={mapHeight} />
+    <View
+      onLayout={onLayout}
+      style={[
+        styles.container,
+        {
+          height: mapHeight,
+          backgroundColor: colors.card,
+          borderColor: colors.border,
+        },
+      ]}
+      accessible={true}
+      accessibilityRole="image"
+      accessibilityLabel={`World map showing server location in ${selectedServer?.countryLong ?? "United States"}`}
+    >
+      <SvgXml xml={mapSvg} width={targetWidth} height={mapHeight} />
     </View>
   );
 }
@@ -113,6 +136,8 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
 const styles = StyleSheet.create({
   container: {
     width: "100%",
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",

@@ -24,7 +24,7 @@ const TAB_CONFIG: Record<
   settings: { label: "Settings", icon: "settings" },
 };
 
-function AppleHIGTabItem({
+function TabItem({
   route,
   isFocused,
   onPress,
@@ -52,11 +52,13 @@ function AppleHIGTabItem({
     <Pressable
       onPress={handlePress}
       accessibilityRole="tab"
+      accessibilityLabel={`${config.label}, tab`}
       accessibilityState={isFocused ? { selected: true } : {}}
       style={({ pressed }) => [
         styles.tabItem,
         { opacity: pressed ? 0.7 : 1 },
       ]}
+      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
     >
       <Feather
         name={config.icon}
@@ -73,7 +75,6 @@ function AppleHIGTabItem({
           },
         ]}
         numberOfLines={1}
-        maxFontSizeMultiplier={1.15}
       >
         {config.label}
       </Text>
@@ -81,17 +82,14 @@ function AppleHIGTabItem({
   );
 }
 
-function AppleHIGTabBar({
+function CustomTabBar({
   state,
-  descriptors,
   navigation,
 }: BottomTabBarProps) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
-  // Apple HIG standard 49pt bar height + bottom inset
   const bottomInset = isWeb ? 8 : Math.max(insets.bottom, 8);
-  const totalBarHeight = 49 + bottomInset;
 
   return (
     <View
@@ -100,7 +98,6 @@ function AppleHIGTabBar({
         {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          height: totalBarHeight,
           paddingBottom: bottomInset,
         },
       ]}
@@ -121,7 +118,7 @@ function AppleHIGTabBar({
         };
 
         return (
-          <AppleHIGTabItem
+          <TabItem
             key={route.key}
             route={route}
             isFocused={isFocused}
@@ -137,7 +134,7 @@ function AppleHIGTabBar({
 export default function TabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <AppleHIGTabBar {...props} />}
+      tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
@@ -159,20 +156,22 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     borderTopWidth: StyleSheet.hairlineWidth,
+    minHeight: 54,
     paddingTop: 6,
     elevation: 8,
   },
   tabItem: {
     flex: 1,
+    minHeight: 48,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 2,
+    paddingVertical: 4,
   },
   tabIcon: {
-    marginBottom: 4,
+    marginBottom: 2,
   },
   tabLabel: {
-    fontSize: 10,
+    fontSize: 11,
     letterSpacing: 0.1,
   },
 });

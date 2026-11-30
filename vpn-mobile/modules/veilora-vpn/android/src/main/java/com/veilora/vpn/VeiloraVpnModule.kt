@@ -100,7 +100,7 @@ class VeiloraVpnModule : Module() {
 
       val socketPath = File(context.cacheDir, "ovpn_mgmt.sock").absolutePath
       val sanitized = try {
-        OvpnProfileSanitizer.sanitizeBase64(ovpnBase64, socketPath, protocolOverride)
+        OvpnProfileSanitizer.sanitizeBase64(ovpnBase64, socketPath, protocolOverride, options["useVpnGateAuth"] != false)
       } catch (e: IllegalArgumentException) {
         promise.reject("ERR_INVALID_PROFILE", e.message ?: "Unsupported OpenVPN profile.", e)
         return@AsyncFunction
