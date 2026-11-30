@@ -24,7 +24,7 @@ GitHub [All releases](https://github.com/quntaniks/veilora/releases) contains ve
 ## Interface
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/veilora-dark.png" />
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/veilora-dark.png?v=2" />
   <img src="assets/screenshots/veilora-light.png" alt="Veilora overview with separate ad-blocking and VPN status, compact navigation, and an enable-blocking control" width="980" />
 </picture>
 
