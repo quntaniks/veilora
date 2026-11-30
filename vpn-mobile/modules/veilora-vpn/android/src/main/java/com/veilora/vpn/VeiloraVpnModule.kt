@@ -98,7 +98,8 @@ class VeiloraVpnModule : Module() {
         return@AsyncFunction
       }
 
-      val socketPath = File(context.cacheDir, "ovpn_mgmt.sock").absolutePath
+      val sessionId = java.util.UUID.randomUUID().toString()
+      val socketPath = File(context.cacheDir, "ovpn-$sessionId.sock").absolutePath
       val sanitized = try {
         OvpnProfileSanitizer.sanitizeBase64(ovpnBase64, socketPath, protocolOverride, options["useVpnGateAuth"] != false)
       } catch (e: IllegalArgumentException) {
@@ -109,6 +110,7 @@ class VeiloraVpnModule : Module() {
       val intent = Intent(context, VeiloraVpnService::class.java).apply {
         action = VeiloraVpnService.ACTION_CONNECT
         putExtra(VeiloraVpnService.EXTRA_CONFIG_TEXT, sanitized.configText)
+        putExtra(VeiloraVpnService.EXTRA_SESSION_ID, sessionId)
         putExtra(VeiloraVpnService.EXTRA_SERVER_ID, options["serverId"] as? String)
         putExtra(VeiloraVpnService.EXTRA_SERVER_NAME, options["serverName"] as? String)
         putExtra(VeiloraVpnService.EXTRA_COUNTRY_LONG, options["countryLong"] as? String)

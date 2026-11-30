@@ -27,6 +27,7 @@ class VeiloraVpnService : VpnService() {
     const val ACTION_START_BLOCKER = "com.veilora.vpn.ACTION_START_BLOCKER"
     const val ACTION_STOP_BLOCKER = "com.veilora.vpn.ACTION_STOP_BLOCKER"
 
+    const val EXTRA_SESSION_ID = "sessionId"
     const val EXTRA_CONFIG_TEXT = "configText"
     const val EXTRA_SERVER_ID = "serverId"
     const val EXTRA_SERVER_NAME = "serverName"
@@ -41,7 +42,7 @@ class VeiloraVpnService : VpnService() {
   private val running = AtomicBoolean(false)
   private var mgmtClient: OpenVpnManagementClient? = null
   private var ovpnProcess: Process? = null
-  private var workerThread: Thread? = null
+  @Volatile private var activeSessionId: String? = null
   private var blockerPfd: ParcelFileDescriptor? = null
   private var blockerServer: LocalDnsVpnServer? = null
 
@@ -67,7 +68,8 @@ class VeiloraVpnService : VpnService() {
       }
       ACTION_CONNECT -> {
         val configText = intent.getStringExtra(EXTRA_CONFIG_TEXT)
-        if (configText.isNullOrBlank()) {
+        val sessionId = intent.getStringExtra(EXTRA_SESSION_ID)
+        if (configText.isNullOrBlank() || sessionId == null) {
           VpnStateStore.update {
             VpnStateSnapshot(
               status = TunnelStatus.DISCONNECTED,
@@ -91,6 +93,8 @@ class VeiloraVpnService : VpnService() {
         startForegroundWithState("Connecting to $countryLong...")
         startTunnel(
           configText = configText,
+          sessionId = sessionId,
+          startId = startId,
           serverId = serverId,
           serverName = serverName,
           countryLong = countryLong,
@@ -114,8 +118,14 @@ class VeiloraVpnService : VpnService() {
   }
 
   override fun onDestroy() {
-    stopTunnel(error = null)
-    stopBlockerTunnel()
+    val wasRunning = running.get()
+    stopTunnelInternal()
+    if (wasRunning) {
+      VpnStateStore.update {
+        VpnStateSnapshot(status = TunnelStatus.DISCONNECTED, stage = "error", error = "Android stopped the VPN service.")
+      }
+    }
+    stopBlockerTunnel(stopService = false)
     super.onDestroy()
   }
 
@@ -195,7 +205,7 @@ class VeiloraVpnService : VpnService() {
     }
   }
 
-  private fun stopBlockerTunnel() {
+  private fun stopBlockerTunnel(stopService: Boolean = true) {
     blockerServer?.stop()
     blockerServer = null
     try {
@@ -207,7 +217,7 @@ class VeiloraVpnService : VpnService() {
       prev.copy(isBlockerActive = false)
     }
 
-    if (!running.get()) {
+    if (stopService && !running.get()) {
       stopForegroundCompat()
       stopSelf()
     }
@@ -215,6 +225,8 @@ class VeiloraVpnService : VpnService() {
 
   private fun startTunnel(
     configText: String,
+    sessionId: String,
+    startId: Int,
     serverId: String?,
     serverName: String,
     countryLong: String,
@@ -224,10 +236,9 @@ class VeiloraVpnService : VpnService() {
     authUsername: String = "vpn",
     authPassword: String = "vpn",
   ) {
-    stopBlockerTunnel()
-    if (running.get()) {
-      stopTunnelInternal()
-    }
+    stopBlockerTunnel(stopService = false)
+    stopTunnelInternal()
+    activeSessionId = sessionId
     running.set(true)
 
     VpnStateStore.update {
@@ -242,9 +253,9 @@ class VeiloraVpnService : VpnService() {
       )
     }
 
-    val workThread = Thread({
-      val configFile = File(cacheDir, "veilora_active.ovpn")
-      val socketFile = File(cacheDir, "ovpn_mgmt.sock")
+    Thread({
+      val configFile = File(cacheDir, "ovpn-$sessionId.ovpn")
+      val socketFile = File(cacheDir, "ovpn-$sessionId.sock")
       try {
         configFile.writeText(configText, Charsets.UTF_8)
 
@@ -261,7 +272,8 @@ class VeiloraVpnService : VpnService() {
           customDnsServer = customDnsServer,
           authUsername = authUsername,
           authPassword = authPassword,
-          onConnected = { localIp, dnsList ->
+          onConnected = onConnected@{ localIp, dnsList ->
+            if (activeSessionId != sessionId) return@onConnected
             VpnStateStore.update { prev ->
               prev.copy(
                 status = TunnelStatus.CONNECTED,
@@ -274,7 +286,8 @@ class VeiloraVpnService : VpnService() {
             }
             updateNotification("Connected to $countryLong")
           },
-          onStage = { stage ->
+          onStage = onStage@{ stage ->
+            if (activeSessionId != sessionId) return@onStage
             VpnStateStore.update { prev ->
               if (prev.status == TunnelStatus.CONNECTED) prev else prev.copy(
                 status = TunnelStatus.CONNECTING,
@@ -283,32 +296,25 @@ class VeiloraVpnService : VpnService() {
             }
             updateNotification("$stage ($countryLong)...")
           },
-          onByteCount = { inBytes, outBytes ->
+          onByteCount = onByteCount@{ inBytes, outBytes ->
+            if (activeSessionId != sessionId) return@onByteCount
             VpnStateStore.update { prev ->
               prev.copy(bytesIn = inBytes, bytesOut = outBytes)
             }
           },
-          onFailureOrExit = { reason ->
-            running.set(false)
-            VpnStateStore.update { prev ->
-              prev.copy(
-                status = TunnelStatus.DISCONNECTED,
-                stage = if (reason != null) "error" else "idle",
-                error = reason,
-                localIp = null,
-                dnsServers = emptyList(),
-                connectedAt = null,
-              )
-            }
-            stopForegroundCompat()
-            stopSelf()
-          },
+          onFailureOrExit = { reason -> finishSession(sessionId, startId, reason) },
         )
 
         if (!client.bind()) {
           throw IllegalStateException("Failed to open OpenVPN management socket.")
         }
-        mgmtClient = client
+        synchronized(this) {
+          if (activeSessionId != sessionId) {
+            client.close()
+            return@Thread
+          }
+          mgmtClient = client
+        }
 
         val pb = ProcessBuilder(ovpnExec.absolutePath, "--config", configFile.absolutePath)
         pb.directory(cacheDir)
@@ -317,7 +323,14 @@ class VeiloraVpnService : VpnService() {
         pb.redirectErrorStream(true)
 
         val proc = pb.start()
-        ovpnProcess = proc
+        synchronized(this) {
+          if (activeSessionId != sessionId) {
+            proc.destroy()
+            client.close()
+            return@Thread
+          }
+          ovpnProcess = proc
+        }
 
         // Drain stdout/stderr so child process never blocks on pipe buffer.
         Thread({
@@ -334,27 +347,28 @@ class VeiloraVpnService : VpnService() {
         proc.waitFor()
       } catch (e: Exception) {
         Log.e(TAG, "Tunnel error: ${e.message}", e)
-        running.set(false)
-        VpnStateStore.update { prev ->
-          prev.copy(
-            status = TunnelStatus.DISCONNECTED,
-            stage = "error",
-            error = e.message ?: "Failed to start OpenVPN.",
-            localIp = null,
-            dnsServers = emptyList(),
-            connectedAt = null,
-          )
-        }
-        stopForegroundCompat()
-        stopSelf()
+        finishSession(sessionId, startId, e.message ?: "Failed to start OpenVPN.")
       } finally {
         configFile.delete()
         socketFile.delete()
       }
-    }, "veilora-vpn-runner")
+    }, "veilora-vpn-runner").start()
+  }
 
-    workerThread = workThread
-    workThread.start()
+  private fun finishSession(sessionId: String, startId: Int, reason: String?) {
+    android.os.Handler(mainLooper).post {
+      if (activeSessionId != sessionId) return@post
+      stopTunnelInternal()
+      VpnStateStore.update {
+        VpnStateSnapshot(
+          status = TunnelStatus.DISCONNECTED,
+          stage = if (reason == null) "idle" else "error",
+          error = reason,
+        )
+      }
+      stopForegroundCompat()
+      stopSelfResult(startId)
+    }
   }
 
   private fun stopTunnel(error: String?) {
@@ -375,7 +389,9 @@ class VeiloraVpnService : VpnService() {
     stopSelf()
   }
 
+  @Synchronized
   private fun stopTunnelInternal() {
+    activeSessionId = null
     running.set(false)
     mgmtClient?.requestDisconnect()
     mgmtClient?.close()
