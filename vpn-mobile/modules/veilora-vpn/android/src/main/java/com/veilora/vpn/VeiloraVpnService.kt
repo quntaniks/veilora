@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.net.VpnService
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import java.io.File
@@ -22,6 +23,8 @@ class VeiloraVpnService : VpnService() {
 
     const val ACTION_CONNECT = "com.veilora.vpn.ACTION_CONNECT"
     const val ACTION_DISCONNECT = "com.veilora.vpn.ACTION_DISCONNECT"
+    const val ACTION_START_BLOCKER = "com.veilora.vpn.ACTION_START_BLOCKER"
+    const val ACTION_STOP_BLOCKER = "com.veilora.vpn.ACTION_STOP_BLOCKER"
 
     const val EXTRA_CONFIG_TEXT = "configText"
     const val EXTRA_SERVER_ID = "serverId"
@@ -38,6 +41,8 @@ class VeiloraVpnService : VpnService() {
   private var mgmtClient: OpenVpnManagementClient? = null
   private var ovpnProcess: Process? = null
   private var workerThread: Thread? = null
+  private var blockerPfd: ParcelFileDescriptor? = null
+  private var blockerServer: LocalDnsVpnServer? = null
 
   override fun onCreate() {
     super.onCreate()
@@ -48,6 +53,14 @@ class VeiloraVpnService : VpnService() {
     when (intent?.action) {
       ACTION_DISCONNECT -> {
         stopTunnel(error = null)
+        return START_NOT_STICKY
+      }
+      ACTION_START_BLOCKER -> {
+        startBlockerTunnel()
+        return START_NOT_STICKY
+      }
+      ACTION_STOP_BLOCKER -> {
+        stopBlockerTunnel()
         return START_NOT_STICKY
       }
       ACTION_CONNECT -> {
@@ -94,12 +107,101 @@ class VeiloraVpnService : VpnService() {
   override fun onRevoke() {
     Log.i(TAG, "VPN permission revoked by system or another VPN app.")
     stopTunnel(error = "VPN permission was revoked.")
+    stopBlockerTunnel()
     super.onRevoke()
   }
 
   override fun onDestroy() {
     stopTunnel(error = null)
+    stopBlockerTunnel()
     super.onDestroy()
+  }
+
+  private fun startBlockerTunnel() {
+    // If full OpenVPN tunnel is active, stop it cleanly first
+    if (running.get()) {
+      stopTunnelInternal()
+      VpnStateStore.update { prev ->
+        prev.copy(
+          status = TunnelStatus.DISCONNECTED,
+          stage = "idle",
+          localIp = null,
+          dnsServers = emptyList(),
+          connectedAt = null,
+        )
+      }
+    }
+
+    // Stop any existing blocker session
+    blockerServer?.stop()
+    blockerServer = null
+    try {
+      blockerPfd?.close()
+    } catch (_: Exception) {}
+    blockerPfd = null
+
+    try {
+      val builder = Builder()
+        .setSession("Veilora Ad Blocker")
+        .setMtu(1500)
+        .addAddress("10.222.0.1", 32)
+        .addDnsServer("10.222.0.1")
+        .addRoute("10.222.0.1", 32)
+
+      val pfd = builder.establish()
+      if (pfd == null) {
+        Log.e(TAG, "Failed to establish blocker TUN interface.")
+        VpnStateStore.update { prev ->
+          prev.copy(isBlockerActive = false)
+        }
+        stopForegroundCompat()
+        stopSelf()
+        return
+      }
+
+      blockerPfd = pfd
+      val server = LocalDnsVpnServer(
+        service = this,
+        tunPfd = pfd,
+        upstreamDnsIps = listOf("94.140.14.14", "1.1.1.1"),
+        onBlockStats = { adsBlocked, _, lastBlocked ->
+          VpnStateStore.update { prev ->
+            prev.copy(
+              adsBlockedCount = adsBlocked,
+              lastBlockedDomain = lastBlocked,
+            )
+          }
+        },
+      )
+      blockerServer = server
+      server.start()
+
+      VpnStateStore.update { prev ->
+        prev.copy(isBlockerActive = true)
+      }
+      startForegroundWithState("Veilora Ad Blocker: Protected")
+    } catch (e: Exception) {
+      Log.e(TAG, "Failed to start blocker tunnel: ${e.message}", e)
+      stopBlockerTunnel()
+    }
+  }
+
+  private fun stopBlockerTunnel() {
+    blockerServer?.stop()
+    blockerServer = null
+    try {
+      blockerPfd?.close()
+    } catch (_: Exception) {}
+    blockerPfd = null
+
+    VpnStateStore.update { prev ->
+      prev.copy(isBlockerActive = false)
+    }
+
+    if (!running.get()) {
+      stopForegroundCompat()
+      stopSelf()
+    }
   }
 
   private fun startTunnel(
@@ -113,6 +215,7 @@ class VeiloraVpnService : VpnService() {
     authUsername: String = "vpn",
     authPassword: String = "vpn",
   ) {
+    stopBlockerTunnel()
     if (running.get()) {
       stopTunnelInternal()
     }
@@ -301,24 +404,27 @@ class VeiloraVpnService : VpnService() {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
-    val disconnectIntent = Intent(this, VeiloraVpnService::class.java).apply {
-      action = ACTION_DISCONNECT
+    val isVpnActive = running.get()
+    val actionIntent = Intent(this, VeiloraVpnService::class.java).apply {
+      action = if (isVpnActive) ACTION_DISCONNECT else ACTION_STOP_BLOCKER
     }
-    val disconnectPi = PendingIntent.getService(
+    val actionPi = PendingIntent.getService(
       this,
       1,
-      disconnectIntent,
+      actionIntent,
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+    val actionLabel = if (isVpnActive) "Disconnect" else "Pause Blocker"
+    val title = if (isVpnActive) "Veilora VPN" else "Veilora Ad Blocker"
 
     return NotificationCompat.Builder(this, CHANNEL_ID)
-      .setContentTitle("Veilora VPN")
+      .setContentTitle(title)
       .setContentText(text)
       .setSmallIcon(applicationInfo.icon)
       .setOngoing(true)
       .setOnlyAlertOnce(true)
       .setContentIntent(contentPi)
-      .addAction(0, "Disconnect", disconnectPi)
+      .addAction(0, actionLabel, actionPi)
       .build()
   }
 

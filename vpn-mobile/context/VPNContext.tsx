@@ -260,6 +260,8 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   );
 
   const disconnect = useCallback(async () => {
+    setStatus("disconnected");
+    setStage("idle");
     try {
       await disconnectVpn();
     } catch (err) {

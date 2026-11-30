@@ -15,6 +15,9 @@ export interface NativeVpnState {
   bytesIn: number;
   bytesOut: number;
   connectedAt: number | null;
+  isBlockerActive?: boolean;
+  adsBlockedCount?: number;
+  lastBlockedDomain?: string | null;
 }
 
 export interface ConnectOptions {
@@ -32,6 +35,8 @@ interface VeiloraVpnNativeModule {
   prepare(): Promise<boolean>;
   connect(options: ConnectOptions): Promise<void>;
   disconnect(): Promise<void>;
+  startBlocker(): Promise<void>;
+  stopBlocker(): Promise<void>;
   getState(): Promise<NativeVpnState>;
   addListener(
     eventName: "onStateChange",
@@ -62,6 +67,20 @@ export async function disconnectVpn(): Promise<void> {
     return;
   }
   return NativeModule.disconnect();
+}
+
+export async function startBlocker(): Promise<void> {
+  if (!NativeModule) {
+    throw new Error("Native blocker is only available in the Android APK build.");
+  }
+  return NativeModule.startBlocker();
+}
+
+export async function stopBlocker(): Promise<void> {
+  if (!NativeModule) {
+    return;
+  }
+  return NativeModule.stopBlocker();
 }
 
 export async function getVpnState(): Promise<NativeVpnState | null> {

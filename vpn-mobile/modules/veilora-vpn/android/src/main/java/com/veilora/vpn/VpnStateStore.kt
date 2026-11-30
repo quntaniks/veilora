@@ -21,6 +21,9 @@ data class VpnStateSnapshot(
   val bytesIn: Long = 0L,
   val bytesOut: Long = 0L,
   val connectedAt: Long? = null,
+  val isBlockerActive: Boolean = false,
+  val adsBlockedCount: Long = 0L,
+  val lastBlockedDomain: String? = null,
 ) {
   fun toMap(): Map<String, Any?> = mapOf(
     "status" to status.wireValue,
@@ -35,6 +38,9 @@ data class VpnStateSnapshot(
     "bytesIn" to bytesIn.toDouble(),
     "bytesOut" to bytesOut.toDouble(),
     "connectedAt" to connectedAt?.toDouble(),
+    "isBlockerActive" to isBlockerActive,
+    "adsBlockedCount" to adsBlockedCount.toDouble(),
+    "lastBlockedDomain" to lastBlockedDomain,
   )
 }
 

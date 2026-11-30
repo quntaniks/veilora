@@ -106,6 +106,19 @@ class OpenVpnManagementClient(
       sendCommand("bytecount 2\n")
       sendCommand("hold release\n")
 
+      val connectTimeoutWatchdog = Thread({
+        try {
+          Thread.sleep(20_000)
+          if (!closed && !tunEstablished && !userRequestedDisconnect) {
+            Log.w(TAG, "Connection handshake timed out after 20s.")
+            lastError = "Connection to server timed out. Please choose another server."
+            sendCommand("signal SIGTERM\n")
+          }
+        } catch (_: InterruptedException) {}
+      }, "veilora-mgmt-watchdog")
+      connectTimeoutWatchdog.isDaemon = true
+      connectTimeoutWatchdog.start()
+
       val reader = BufferedReader(InputStreamReader(client.inputStream))
       while (!closed) {
         val line = reader.readLine() ?: break

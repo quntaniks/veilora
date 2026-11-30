@@ -128,6 +128,36 @@ class VeiloraVpnModule : Module() {
       promise.resolve(null)
     }
 
+    AsyncFunction("startBlocker") { promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.reject("ERR_NO_CONTEXT", "Android context is unavailable.", null)
+        return@AsyncFunction
+      }
+      if (VpnService.prepare(context) != null) {
+        promise.reject("ERR_VPN_PERMISSION", "Android VPN permission has not been granted.", null)
+        return@AsyncFunction
+      }
+      val intent = Intent(context, VeiloraVpnService::class.java).apply {
+        action = VeiloraVpnService.ACTION_START_BLOCKER
+      }
+      ContextCompat.startForegroundService(context, intent)
+      promise.resolve(null)
+    }
+
+    AsyncFunction("stopBlocker") { promise: Promise ->
+      val context = appContext.reactContext
+      if (context == null) {
+        promise.reject("ERR_NO_CONTEXT", "Android context is unavailable.", null)
+        return@AsyncFunction
+      }
+      val intent = Intent(context, VeiloraVpnService::class.java).apply {
+        action = VeiloraVpnService.ACTION_STOP_BLOCKER
+      }
+      context.startService(intent)
+      promise.resolve(null)
+    }
+
     AsyncFunction("getState") {
       return@AsyncFunction VpnStateStore.snapshot().toMap()
     }
