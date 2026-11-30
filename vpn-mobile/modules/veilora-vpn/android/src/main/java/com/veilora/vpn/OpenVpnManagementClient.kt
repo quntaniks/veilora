@@ -9,12 +9,14 @@ import android.system.OsConstants
 import android.util.Log
 import java.io.BufferedReader
 import java.io.File
+import java.io.FileDescriptor
 import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStream
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.util.ArrayDeque
 
 /**
  * Speaks the OpenVPN management protocol over a local Unix domain socket,
@@ -26,6 +28,8 @@ class OpenVpnManagementClient(
   private val socketFile: File,
   private val customDnsEnabled: Boolean,
   private val customDnsServer: String?,
+  private val authUsername: String = "vpn",
+  private val authPassword: String = "vpn",
   private val onConnected: (localIp: String?, dnsServers: List<String>) -> Unit,
   private val onStage: (stage: String) -> Unit,
   private val onByteCount: (bytesIn: Long, bytesOut: Long) -> Unit,
@@ -63,6 +67,7 @@ class OpenVpnManagementClient(
   private val routesV6 = mutableListOf<Pair<String, Int>>()
   private val pushedDns = mutableListOf<String>()
   private val searchDomains = mutableListOf<String>()
+  private val pendingFds = ArrayDeque<FileDescriptor>()
 
   fun bind(): Boolean {
     if (socketFile.exists()) {
@@ -104,6 +109,14 @@ class OpenVpnManagementClient(
       val reader = BufferedReader(InputStreamReader(client.inputStream))
       while (!closed) {
         val line = reader.readLine() ?: break
+        try {
+          val fds = client.ancillaryFileDescriptors
+          if (fds != null) {
+            for (fd in fds) {
+              pendingFds.addLast(fd)
+            }
+          }
+        } catch (_: IOException) {}
         handleLine(line, client)
       }
     } catch (e: IOException) {
@@ -184,6 +197,9 @@ class OpenVpnManagementClient(
       line.startsWith(">NEED-OK:") -> {
         handleNeedOk(line.removePrefix(">NEED-OK:"), client)
       }
+      line.startsWith(">PASSWORD:") -> {
+        handlePasswordQuery(line.removePrefix(">PASSWORD:"))
+      }
       line.startsWith(">NEED-STR:") -> {
         lastError = "Server requested interactive authentication, which is not supported for this profile."
         sendCommand("signal SIGTERM\n")
@@ -245,19 +261,40 @@ class OpenVpnManagementClient(
     }
   }
 
+  private fun handlePasswordQuery(payload: String) {
+    if (payload.contains("'Auth'", ignoreCase = true)) {
+      val user = authUsername.ifBlank { "vpn" }
+      val pass = authPassword.ifBlank { "vpn" }
+      val escapedUser = user.replace("\\", "\\\\").replace("\"", "\\\"")
+      val escapedPass = pass.replace("\\", "\\\\").replace("\"", "\\\"")
+      sendCommand("username \"Auth\" \"$escapedUser\"\n")
+      sendCommand("password \"Auth\" \"$escapedPass\"\n")
+    } else {
+      Log.w(TAG, "Unhandled password query: $payload")
+    }
+  }
+
   private fun handleNeedOk(payload: String, client: LocalSocket) {
-    val idx = payload.indexOf(':')
-    if (idx <= 0) return
-    val cmd = payload.substring(0, idx).uppercase()
-    val arg = payload.substring(idx + 1).trim()
+    // OpenVPN format: "NEED 'PROTECTFD' CONFIRMATION MSG:<extra>"
+    val p1 = payload.indexOf('\'')
+    val p2 = if (p1 >= 0) payload.indexOf('\'', p1 + 1) else -1
+    val colonIdx = payload.indexOf(':')
+    val cmd = if (p1 >= 0 && p2 > p1) {
+      payload.substring(p1 + 1, p2).uppercase()
+    } else if (colonIdx > 0) {
+      payload.substring(0, colonIdx).uppercase()
+    } else {
+      return
+    }
+    val arg = if (colonIdx >= 0) payload.substring(colonIdx + 1).trim() else ""
 
     when (cmd) {
       "PROTECTFD" -> {
         var protected = false
         try {
-          val fds = client.ancillaryFileDescriptors
-          if (fds != null && fds.isNotEmpty()) {
-            val duped = ParcelFileDescriptor.dup(fds[0])
+          val fd = pendingFds.pollFirst() ?: client.ancillaryFileDescriptors?.firstOrNull()
+          if (fd != null) {
+            val duped = ParcelFileDescriptor.dup(fd)
             try {
               protected = service.protect(duped.fd)
             } finally {
@@ -280,8 +317,9 @@ class OpenVpnManagementClient(
         sendCommand("needok 'IFCONFIG' ok\n")
       }
       "IFCONFIG6" -> {
-        val slash = arg.split("/")
-        if (slash.size == 2) {
+        val tokens = arg.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val slash = tokens.firstOrNull()?.split("/")
+        if (slash != null && slash.size == 2) {
           localIpv6 = slash[0].trim()
           localIpv6Prefix = slash[1].trim().toIntOrNull() ?: 64
         }
@@ -297,8 +335,9 @@ class OpenVpnManagementClient(
         sendCommand("needok 'ROUTE' ok\n")
       }
       "ROUTE6" -> {
-        val slash = arg.split("/")
-        if (slash.size == 2) {
+        val tokens = arg.split(Regex("\\s+")).filter { it.isNotEmpty() }
+        val slash = tokens.firstOrNull()?.split("/")
+        if (slash != null && slash.size == 2) {
           val prefix = slash[1].trim().toIntOrNull() ?: 64
           routesV6.add(slash[0].trim() to prefix)
         }
@@ -317,7 +356,7 @@ class OpenVpnManagementClient(
         sendCommand("needok 'DNSDOMAIN' ok\n")
       }
       "PERSIST_TUN_ACTION" -> {
-        sendCommand("needok 'PERSIST_TUN_ACTION' ok\n")
+        sendCommand("needok 'PERSIST_TUN_ACTION' OPEN_BEFORE_CLOSE\n")
       }
       "OPENTUN" -> {
         val pfd = establishTun()
@@ -362,15 +401,15 @@ class OpenVpnManagementClient(
       return null
     }
 
-    if (routesV4.isEmpty() && ip4 != null) {
+    val hasDefaultV4 = routesV4.any { it.first == "0.0.0.0" && (it.second == 0 || it.second == 1) }
+    if (!hasDefaultV4 && ip4 != null) {
       builder.addRoute("0.0.0.0", 0)
-    } else {
-      for ((net, prefix) in routesV4) {
-        try {
-          builder.addRoute(net, prefix)
-        } catch (e: IllegalArgumentException) {
-          Log.w(TAG, "Skipping invalid IPv4 route $net/$prefix: ${e.message}")
-        }
+    }
+    for ((net, prefix) in routesV4) {
+      try {
+        builder.addRoute(net, prefix)
+      } catch (e: IllegalArgumentException) {
+        Log.w(TAG, "Skipping invalid IPv4 route $net/$prefix: ${e.message}")
       }
     }
 

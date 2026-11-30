@@ -35,6 +35,7 @@ class OvpnProfileSanitizerTest {
     assertEquals(443, sanitized.remotePort)
     assertEquals("tcp-client", sanitized.protocol)
     assertTrue(sanitized.configText.contains("management /data/cache/ovpn_mgmt.sock unix"))
+    assertTrue(sanitized.configText.contains("auth-user-pass"))
     assertTrue(sanitized.configText.contains("resolv-retry 10"))
     assertFalse(sanitized.configText.contains("resolv-retry infinite"))
   }

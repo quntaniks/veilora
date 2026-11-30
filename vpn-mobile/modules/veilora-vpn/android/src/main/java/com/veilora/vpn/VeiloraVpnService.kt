@@ -30,6 +30,8 @@ class VeiloraVpnService : VpnService() {
     const val EXTRA_COUNTRY_SHORT = "countryShort"
     const val EXTRA_CUSTOM_DNS_ENABLED = "customDnsEnabled"
     const val EXTRA_CUSTOM_DNS_SERVER = "customDnsServer"
+    const val EXTRA_AUTH_USERNAME = "authUsername"
+    const val EXTRA_AUTH_PASSWORD = "authPassword"
   }
 
   private val running = AtomicBoolean(false)
@@ -68,6 +70,8 @@ class VeiloraVpnService : VpnService() {
         val countryShort = intent.getStringExtra(EXTRA_COUNTRY_SHORT)
         val customDnsEnabled = intent.getBooleanExtra(EXTRA_CUSTOM_DNS_ENABLED, false)
         val customDnsServer = intent.getStringExtra(EXTRA_CUSTOM_DNS_SERVER)
+        val authUsername = intent.getStringExtra(EXTRA_AUTH_USERNAME)?.ifBlank { "vpn" } ?: "vpn"
+        val authPassword = intent.getStringExtra(EXTRA_AUTH_PASSWORD)?.ifBlank { "vpn" } ?: "vpn"
 
         startForegroundWithState("Connecting to $countryLong...")
         startTunnel(
@@ -78,6 +82,8 @@ class VeiloraVpnService : VpnService() {
           countryShort = countryShort,
           customDnsEnabled = customDnsEnabled,
           customDnsServer = customDnsServer,
+          authUsername = authUsername,
+          authPassword = authPassword,
         )
         return START_NOT_STICKY
       }
@@ -104,6 +110,8 @@ class VeiloraVpnService : VpnService() {
     countryShort: String?,
     customDnsEnabled: Boolean,
     customDnsServer: String?,
+    authUsername: String = "vpn",
+    authPassword: String = "vpn",
   ) {
     if (running.get()) {
       stopTunnelInternal()
@@ -139,6 +147,8 @@ class VeiloraVpnService : VpnService() {
           socketFile = socketFile,
           customDnsEnabled = customDnsEnabled,
           customDnsServer = customDnsServer,
+          authUsername = authUsername,
+          authPassword = authPassword,
           onConnected = { localIp, dnsList ->
             VpnStateStore.update { prev ->
               prev.copy(

@@ -311,6 +311,9 @@ object OvpnProfileSanitizer {
     }
 
     // Controlled Veilora management & timeout directives.
+    if (!outLines.any { it.trim().startsWith("auth-user-pass") }) {
+      outLines.add("auth-user-pass")
+    }
     outLines.add("persist-tun")
     outLines.add("connect-timeout 15")
     outLines.add("connect-retry-max 2")

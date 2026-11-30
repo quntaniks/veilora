@@ -83,6 +83,8 @@ class VeiloraVpnModule : Module() {
       val protocolOverride = options["protocolOverride"] as? String
       val customDnsEnabled = options["customDnsEnabled"] as? Boolean ?: false
       val customDnsServer = (options["customDnsServer"] as? String)?.trim()
+      val authUsername = (options["authUsername"] as? String)?.ifBlank { "vpn" } ?: "vpn"
+      val authPassword = (options["authPassword"] as? String)?.ifBlank { "vpn" } ?: "vpn"
 
       if (customDnsEnabled && !isValidIpAddress(customDnsServer)) {
         promise.reject("ERR_INVALID_DNS", "Custom DNS must be a valid IPv4 or IPv6 address.", null)
@@ -106,6 +108,8 @@ class VeiloraVpnModule : Module() {
         putExtra(VeiloraVpnService.EXTRA_COUNTRY_SHORT, options["countryShort"] as? String)
         putExtra(VeiloraVpnService.EXTRA_CUSTOM_DNS_ENABLED, customDnsEnabled)
         putExtra(VeiloraVpnService.EXTRA_CUSTOM_DNS_SERVER, customDnsServer)
+        putExtra(VeiloraVpnService.EXTRA_AUTH_USERNAME, authUsername)
+        putExtra(VeiloraVpnService.EXTRA_AUTH_PASSWORD, authPassword)
       }
       ContextCompat.startForegroundService(context, intent)
       promise.resolve(null)
