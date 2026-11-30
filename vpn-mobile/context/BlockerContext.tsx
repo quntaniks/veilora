@@ -12,6 +12,7 @@ import { Alert, Linking, Platform } from "react-native";
 import {
   addCustomRule,
   getCustomRules,
+  getCustomRulesDetailed,
   getEngineStats,
   getRecentBlocked as getNativeRecentBlocked,
   getVpnState,
@@ -23,6 +24,7 @@ import {
   startBlocker,
   stopBlocker,
   subscribeVpnState,
+  toggleCustomRule,
 } from "@/modules/veilora-vpn";
 
 export interface BlockCategory {
@@ -32,6 +34,11 @@ export interface BlockCategory {
   icon: string;
   enabled: boolean;
   count: number;
+}
+
+export interface CustomRuleItem {
+  text: string;
+  enabled: boolean;
 }
 
 export interface BlockedEntry {
@@ -55,8 +62,9 @@ interface BlockerContextValue {
   toggleCategory: (id: string) => void;
   stats: BlockerStats;
   recentBlocked: BlockedEntry[];
-  customRules: string[];
+  customRules: CustomRuleItem[];
   addRule: (rule: string) => Promise<boolean>;
+  toggleRule: (rule: string, enabled: boolean) => Promise<boolean>;
   deleteRule: (rule: string) => Promise<boolean>;
   activeRulesCount: number;
   resetStats: () => void;
@@ -93,7 +101,7 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
     totalRequests: 0,
   });
   const [recentBlocked, setRecentBlocked] = useState<BlockedEntry[]>([]);
-  const [customRules, setCustomRules] = useState<string[]>([]);
+  const [customRules, setCustomRules] = useState<CustomRuleItem[]>([]);
   const [activeRulesCount, setActiveRulesCount] = useState<number>(337);
 
   // Sync with native state
@@ -153,13 +161,13 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     (async () => {
       try {
-        const [savedEnabled, savedCategories, savedStats, nativeState, rules, engineStats, recent] =
+        const [savedEnabled, savedCategories, savedStats, nativeState, rulesDetailed, engineStats, recent] =
           await Promise.all([
             AsyncStorage.getItem(STORAGE_KEYS.enabled),
             AsyncStorage.getItem(STORAGE_KEYS.categories),
             AsyncStorage.getItem(STORAGE_KEYS.stats),
             getVpnState(),
-            getCustomRules(),
+            getCustomRulesDetailed(),
             getEngineStats(),
             getNativeRecentBlocked(20),
           ]);
@@ -173,7 +181,7 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
           setFilterCategories(["ads", "trackers", "malware", "custom"]).catch(() => {});
         }
         if (savedStats) setStats(JSON.parse(savedStats));
-        if (rules && rules.length > 0) setCustomRules(rules);
+        if (rulesDetailed && rulesDetailed.length > 0) setCustomRules(rulesDetailed);
         if (engineStats) {
           setActiveRulesCount(engineStats.activeRuleCount);
           setStats((prev) => ({
@@ -240,8 +248,24 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
     if (!clean) return false;
     const ok = await addCustomRule(clean);
     if (ok) {
-      setCustomRules((prev) => [...prev.filter((r) => r !== clean), clean]);
+      setCustomRules((prev) => [
+        ...prev.filter((r) => r.text !== clean),
+        { text: clean, enabled: true },
+      ]);
       setActiveRulesCount((prev) => prev + 1);
+    }
+    return ok;
+  }, []);
+
+  const toggleRule = useCallback(async (ruleText: string, enabled: boolean): Promise<boolean> => {
+    const clean = ruleText.trim();
+    if (!clean) return false;
+    const ok = await toggleCustomRule(clean, enabled);
+    if (ok) {
+      setCustomRules((prev) =>
+        prev.map((r) => (r.text === clean ? { ...r, enabled } : r))
+      );
+      setActiveRulesCount((prev) => (enabled ? prev + 1 : Math.max(0, prev - 1)));
     }
     return ok;
   }, []);
@@ -251,7 +275,7 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
     if (!clean) return false;
     const ok = await removeCustomRule(clean);
     if (ok) {
-      setCustomRules((prev) => prev.filter((r) => r !== clean));
+      setCustomRules((prev) => prev.filter((r) => r.text !== clean));
       setActiveRulesCount((prev) => Math.max(0, prev - 1));
     }
     return ok;
@@ -324,6 +348,7 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
         recentBlocked,
         customRules,
         addRule,
+        toggleRule,
         deleteRule,
         activeRulesCount,
         resetStats,

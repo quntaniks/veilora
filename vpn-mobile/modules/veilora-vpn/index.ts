@@ -65,8 +65,10 @@ interface VeiloraVpnNativeModule {
   getState(): Promise<NativeVpnState>;
   setFilterCategories(categories: string[]): Promise<boolean>;
   addCustomRule(rule: string): Promise<boolean>;
+  toggleCustomRule(rule: string, enabled: boolean): Promise<boolean>;
   removeCustomRule(rule: string): Promise<boolean>;
   getCustomRules(): Promise<string[]>;
+  getCustomRulesDetailed(): Promise<{ text: string; enabled: boolean }[]>;
   getEngineStats(): Promise<NativeEngineStats>;
   getRecentBlocked(limit?: number): Promise<NativeBlockedItem[]>;
   addListener(
@@ -141,6 +143,11 @@ export async function addCustomRule(rule: string): Promise<boolean> {
   return NativeModule.addCustomRule(rule);
 }
 
+export async function toggleCustomRule(rule: string, enabled: boolean): Promise<boolean> {
+  if (!NativeModule) return false;
+  return NativeModule.toggleCustomRule(rule, enabled);
+}
+
 export async function removeCustomRule(rule: string): Promise<boolean> {
   if (!NativeModule) return false;
   return NativeModule.removeCustomRule(rule);
@@ -149,6 +156,11 @@ export async function removeCustomRule(rule: string): Promise<boolean> {
 export async function getCustomRules(): Promise<string[]> {
   if (!NativeModule) return [];
   return NativeModule.getCustomRules();
+}
+
+export async function getCustomRulesDetailed(): Promise<{ text: string; enabled: boolean }[]> {
+  if (!NativeModule) return [];
+  return NativeModule.getCustomRulesDetailed();
 }
 
 export async function getEngineStats(): Promise<NativeEngineStats | null> {

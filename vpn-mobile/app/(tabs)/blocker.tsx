@@ -49,6 +49,7 @@ export default function BlockerScreen() {
     recentBlocked,
     customRules,
     addRule,
+    toggleRule,
     deleteRule,
     activeRulesCount,
     resetStats,
@@ -71,6 +72,11 @@ export default function BlockerScreen() {
   const handleCategoryToggle = (id: string) => {
     Haptics.selectionAsync();
     toggleCategory(id);
+  };
+
+  const handleToggleRule = async (ruleText: string, isEnabled: boolean) => {
+    Haptics.selectionAsync();
+    await toggleRule(ruleText, isEnabled);
   };
 
   const handleReset = () => {
@@ -330,25 +336,31 @@ export default function BlockerScreen() {
       </Text>
       <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         {[
-          { name: "Veilora - Ads", source: "AdGuard Base & EasyList Mobile", count: "15,000+ rules" },
-          { name: "Veilora - Privacy", source: "EasyPrivacy & Mobile Spyware", count: "12,000+ rules" },
-          { name: "Malware & Phishing", source: "URLhaus & Anti-Scam Shield", count: "8,500+ rules" },
-          { name: "Social Tracking Shield", source: "Fanboy's Social Widgets", count: "4,200+ rules" },
-        ].map((sub, idx, arr) => (
-          <React.Fragment key={sub.name}>
-            <View style={styles.subscriptionRow}>
-              <View style={styles.subscriptionInfo}>
-                <Text style={[styles.rowTitle, { color: colors.foreground }]}>{sub.name}</Text>
-                <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>{sub.source}</Text>
+          { name: "Veilora - Ads", source: "AdGuard Base & EasyList Mobile", type: "ads" },
+          { name: "Veilora - Privacy", source: "EasyPrivacy & Mobile Spyware", type: "trackers" },
+          { name: "Malware & Phishing", source: "URLhaus & Anti-Scam Shield", type: "malware" },
+          { name: "Social Tracking Shield", source: "Fanboy's Social Widgets", type: "social" },
+          { name: "Adult Content Shield", source: "NSFW & Explicit Network Filter", type: "adult" },
+        ].map((sub, idx, arr) => {
+          const isSubEnabled = categories.find((c) => c.id === sub.type)?.enabled ?? false;
+          return (
+            <React.Fragment key={sub.name}>
+              <View style={styles.subscriptionRow}>
+                <View style={styles.subscriptionInfo}>
+                  <Text style={[styles.rowTitle, { color: colors.foreground }]}>{sub.name}</Text>
+                  <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>{sub.source}</Text>
+                </View>
+                <Switch
+                  value={isSubEnabled}
+                  onValueChange={() => handleCategoryToggle(sub.type)}
+                  trackColor={{ false: colors.secondary, true: colors.primary }}
+                  thumbColor="#ffffff"
+                />
               </View>
-              <View style={[styles.subscriptionBadge, { backgroundColor: colors.primary + "15" }]}>
-                <Feather name="check" size={12} color={colors.primary} />
-                <Text style={[styles.subscriptionBadgeText, { color: colors.primary }]}>Active</Text>
-              </View>
-            </View>
-            {idx < arr.length - 1 && <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />}
-          </React.Fragment>
-        ))}
+              {idx < arr.length - 1 && <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />}
+            </React.Fragment>
+          );
+        })}
       </View>
 
       {/* Section: Custom Rules (Zen My Rules) */}
@@ -396,27 +408,40 @@ export default function BlockerScreen() {
           </View>
         ) : (
           customRules.map((rule) => (
-            <React.Fragment key={rule}>
+            <React.Fragment key={rule.text}>
               <View style={[styles.indentedDivider, { backgroundColor: colors.border }]} />
               <View style={styles.customRuleRow}>
                 <Text
                   style={[
                     styles.customRuleText,
                     {
-                      color: rule.startsWith("@@") ? colors.primary : colors.foreground,
+                      color: !rule.enabled
+                        ? colors.mutedForeground
+                        : rule.text.startsWith("@@")
+                        ? colors.primary
+                        : colors.foreground,
+                      textDecorationLine: !rule.enabled ? "line-through" : "none",
                     },
                   ]}
                   numberOfLines={1}
                 >
-                  {rule}
+                  {rule.text}
                 </Text>
-                <Pressable
-                  onPress={() => handleDeleteRule(rule)}
-                  hitSlop={8}
-                  style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, padding: 4 }]}
-                >
-                  <Feather name="trash-2" size={16} color={colors.destructive} />
-                </Pressable>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <Switch
+                    value={rule.enabled}
+                    onValueChange={(val) => handleToggleRule(rule.text, val)}
+                    trackColor={{ false: colors.secondary, true: colors.primary }}
+                    thumbColor="#ffffff"
+                  />
+                  <Pressable
+                    onPress={() => handleDeleteRule(rule.text)}
+                    hitSlop={8}
+                    style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1, padding: 4 }]}
+                  >
+                    <Feather name="trash-2" size={16} color={colors.destructive} />
+                  </Pressable>
+                </View>
               </View>
             </React.Fragment>
           ))

@@ -92,7 +92,9 @@ class ZenFilterEngine private constructor() {
   private fun loadCustomRulesFromPrefs() {
     val saved = prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet()) ?: return
     for (rule in saved) {
-      parseAndInsertRule(rule, "custom")
+      if (!rule.startsWith("! ")) {
+        parseAndInsertRule(rule, "custom")
+      }
     }
   }
 
@@ -232,36 +234,77 @@ class ZenFilterEngine private constructor() {
   fun addCustomRule(ruleText: String): Boolean {
     val clean = ruleText.trim()
     if (clean.isBlank()) return false
+    val activeRule = if (clean.startsWith("! ")) clean.substring(2).trim() else clean
 
-    val inserted = parseAndInsertRule(clean, "custom")
+    val inserted = parseAndInsertRule(activeRule, "custom")
     if (inserted) {
       val set = prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet())?.toMutableSet() ?: mutableSetOf()
-      set.add(clean)
+      set.remove("! $activeRule")
+      set.add(activeRule)
       prefs?.edit()?.putStringSet(KEY_CUSTOM_RULES, set)?.apply()
     }
     return inserted
   }
 
+  fun toggleCustomRule(rawRule: String, enabled: Boolean): Boolean {
+    val clean = rawRule.trim()
+    val activeRule = if (clean.startsWith("! ")) clean.substring(2).trim() else clean
+    val domain = extractDomainFromRule(activeRule)
+    val set = prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet())?.toMutableSet() ?: mutableSetOf()
+
+    set.remove(activeRule)
+    set.remove("! $activeRule")
+
+    if (enabled) {
+      set.add(activeRule)
+      parseAndInsertRule(activeRule, "custom")
+    } else {
+      set.add("! $activeRule")
+      if (activeRule.startsWith("@@")) {
+        whitelistTrie.remove(domain)
+      } else {
+        blockTrie.remove(domain)
+      }
+    }
+
+    prefs?.edit()?.putStringSet(KEY_CUSTOM_RULES, set)?.apply()
+    return true
+  }
+
   fun removeCustomRule(ruleText: String): Boolean {
     val clean = ruleText.trim()
     if (clean.isBlank()) return false
+    val activeRule = if (clean.startsWith("! ")) clean.substring(2).trim() else clean
+    val domain = extractDomainFromRule(activeRule)
 
-    val domain = extractDomainFromRule(clean)
-    val removed = if (clean.startsWith("@@")) {
+    val removed = if (activeRule.startsWith("@@")) {
       whitelistTrie.remove(domain)
     } else {
       blockTrie.remove(domain)
     }
 
     val set = prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet())?.toMutableSet() ?: mutableSetOf()
-    if (set.remove(clean)) {
-      prefs?.edit()?.putStringSet(KEY_CUSTOM_RULES, set)?.apply()
-    }
-    return removed
+    set.remove(activeRule)
+    set.remove("! $activeRule")
+    prefs?.edit()?.putStringSet(KEY_CUSTOM_RULES, set)?.apply()
+    return removed || true
   }
 
   fun getCustomRules(): List<String> {
-    return prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet())?.toList() ?: emptyList()
+    val set = prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet()) ?: emptySet()
+    return set.map { if (it.startsWith("! ")) it.substring(2).trim() else it }
+  }
+
+  fun getCustomRulesDetailed(): List<Map<String, Any>> {
+    val set = prefs?.getStringSet(KEY_CUSTOM_RULES, emptySet()) ?: emptySet()
+    return set.map { entry ->
+      val isDisabled = entry.startsWith("! ")
+      val text = if (isDisabled) entry.substring(2).trim() else entry
+      mapOf(
+        "text" to text,
+        "enabled" to !isDisabled,
+      )
+    }
   }
 
   fun resetStats() {

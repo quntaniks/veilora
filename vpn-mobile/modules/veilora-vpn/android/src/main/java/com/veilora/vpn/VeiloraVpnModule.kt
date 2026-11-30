@@ -178,12 +178,20 @@ class VeiloraVpnModule : Module() {
       return@AsyncFunction ZenFilterEngine.instance.addCustomRule(rule)
     }
 
+    AsyncFunction("toggleCustomRule") { rule: String, enabled: Boolean ->
+      return@AsyncFunction ZenFilterEngine.instance.toggleCustomRule(rule, enabled)
+    }
+
     AsyncFunction("removeCustomRule") { rule: String ->
       return@AsyncFunction ZenFilterEngine.instance.removeCustomRule(rule)
     }
 
     AsyncFunction("getCustomRules") {
       return@AsyncFunction ZenFilterEngine.instance.getCustomRules()
+    }
+
+    AsyncFunction("getCustomRulesDetailed") {
+      return@AsyncFunction ZenFilterEngine.instance.getCustomRulesDetailed()
     }
 
     AsyncFunction("getEngineStats") {
