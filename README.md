@@ -36,7 +36,7 @@ The desktop interface uses restrained light/dark surfaces, keyboard-accessible n
 | Desktop application | Windows executable builds and launches; overview, navigation, settings, and both themes inspected. |
 | Ad blocking | Local HTTP/HTTPS proxy, filter subscriptions, custom rules, app routing, and request history are implemented. Live filtering has not been verified in this fork. |
 | VPN | Standalone Windows builds include OpenVPN, its DLLs, and a signed TAP driver; no existing OpenVPN or SoftEther installation is needed. Administrator rights are required for adapter setup. SoftEther remains optional. The kill switch is unavailable; live connectivity and leak protection remain unverified. |
-| Mobile | Expo UI prototype. Connections and blocking statistics are simulated; it does not protect device traffic. Type checking and web export pass. |
+| Mobile | Standalone Android OpenVPN client (`vpn-mobile/`) using Android `VpnService` and pinned `ics-openvpn` `v0.7.69` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), with `.ovpn` profile sanitization, custom tunnel DNS, and optional profile sharing; DNS Shield probes Android Private DNS directly. APK packaging, TypeScript checks, and sanitizer unit tests pass; live tunnel establishment and traffic routing remain unverified on a device or emulator. |
 | Updates | Automatic updates are disabled to prevent this fork from installing upstream Zen releases. |
 
 HTTPS filtering requires a locally generated root certificate. Read the [privacy notes](PRIVACY_POLICY.md) and [security notes](SECURITY.md) before enabling it. A successful build is not proof of working VPN protection.
@@ -94,17 +94,21 @@ golangci-lint run
 
 `task test` also enables Go's race detector and requires a supported C toolchain. Current checks and known lint findings are recorded in [VALIDATION.md](docs/VALIDATION.md).
 
-### Mobile preview
+### Mobile (Android)
 
 ```powershell
+python scripts/prepare-android-vpn-runtime.py
 cd vpn-mobile
 npm ci
-npx expo start
-# Static web build:
-npx expo export --platform web
+npx tsc --noEmit
+npx expo prebuild --platform android --clean --no-install
+cd android
+./gradlew :veilora-vpn:testReleaseUnitTest :app:assembleRelease
+cd ../..
+python scripts/verify-android-apk.py vpn-mobile/android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Android/iOS distribution requires separate Expo configuration and credentials. The mobile UI explicitly labels simulated protection.
+Requires JDK 17+ and Android SDK (API 24–36). Without release keystore secrets, `:app:assembleRelease` signs with the local debug keystore. `vpn-mobile/app.json` and [withVeiloraVpn.js](vpn-mobile/plugins/withVeiloraVpn.js) keep native configuration reproducible across `expo prebuild --clean`.
 
 ## Repository map
 
@@ -112,7 +116,7 @@ Android/iOS distribution requires separate Expo configuration and credentials. T
 | --- | --- |
 | `main.go`, `internal/` | Native app, filtering, configuration, VPN engines and platform integration |
 | `frontend/` | React desktop interface and Wails bindings |
-| `vpn-mobile/` | Expo prototype |
+| `vpn-mobile/` | Expo React Native app and standalone Android OpenVPN module |
 | `assets/brand/` | Logo source and generation provenance |
 | `scripts/export-brand.ps1` | Reproducible PNG/ICO exports from the logo source |
 | `docs/` | Development notes and validation limits |
@@ -125,4 +129,4 @@ Veilora is a fork maintained in [quntaniks/veilora](https://github.com/quntaniks
 
 ## CI and release setup
 
-Build and lint workflows track `main`. Windows artifacts are unsigned unless repository variable `SIGNPATH_ENABLED=true` and the fork's SignPath variables/token are configured. Signed macOS builds require `MACOS_SIGNING_ENABLED=true` and Apple credentials; the combined release job requires all platform builds. Android builds are manual local EAS builds on the runner and require Expo configuration and credentials. Release outputs remain drafts. Inherited updater-manifest and automated PR workflows are disabled for this fork.
+Build and lint workflows track `main`. Windows artifacts are unsigned unless repository variable `SIGNPATH_ENABLED=true` and the fork's SignPath variables/token are configured. Signed macOS builds require `MACOS_SIGNING_ENABLED=true` and Apple credentials; the combined release job requires all platform builds. Android APKs are built on the runner via Gradle in [build-android.yml](.github/workflows/build-android.yml) (`workflow_dispatch`, using optional `ANDROID_KEYSTORE_*` secrets); `preview` uploads an Actions artifact without publishing a release, and `production` creates a draft release. Release outputs remain drafts. Inherited updater-manifest and automated PR workflows are disabled for this fork.
