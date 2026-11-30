@@ -58,3 +58,27 @@ tokens:
 - **Master Shield Card**: Shows live protection status (`Active` / `Paused`), total ads blocked, trackers blocked, and data saved.
 - **Toggle Action**: Prominent interactive button transitioning between "Enable Protection" (emerald/mint) and "Pause Protection" (neutral/line).
 - **Telemetry Section**: Real-time probe verification test ("Protection Active - Ad networks sinkholed").
+
+## 3. Apple Human Interface Guidelines (HIG) for Mobile
+- **Design Philosophy**: Clarity, Deference, and Depth.
+- **Layout Architecture**: Inset Grouped layout with standard 16pt screen margins, 12pt card corner radii, and 44pt minimum touch target heights.
+- **Typography (Dynamic Type Scale)**:
+  - Large Title: 34pt Bold (letterSpacing: -0.4)
+  - Title 2: 22pt Bold (letterSpacing: -0.26)
+  - Title 3: 20pt Semibold (letterSpacing: -0.2)
+  - Headline: 17pt Semibold (letterSpacing: -0.32)
+  - Body: 17pt Regular (letterSpacing: -0.32)
+  - Subhead: 15pt Regular (letterSpacing: -0.15)
+  - Footnote: 13pt Regular (uppercase section headers, letterSpacing: -0.08)
+  - Caption: 11pt Regular (tab labels, fine print)
+- **Navigation (Tab Bar)**:
+  - Standard 49pt height (+ bottom safe area inset).
+  - Single hairline separator (`StyleSheet.hairlineWidth`).
+  - Active tab highlighted in primary system accent tint (`colors.primary`).
+  - Inactive tab in secondary muted gray (`colors.mutedForeground`).
+  - Standard tactile selection haptic feedback (`Haptics.selectionAsync`).
+- **Semantic Color Palette**:
+  - Light: `systemGroupedBackground` (`#F2F2F7`), `secondarySystemGroupedBackground` (`#FFFFFF`), `separator` (`#C6C6C8`), `label` (`#000000`), `secondaryLabel` (`#6C6C70`).
+  - Dark: `systemGroupedBackground` (`#000000`), `secondarySystemGroupedBackground` (`#1C1C1E`), `separator` (`#38383A`), `label` (`#FFFFFF`), `secondaryLabel` (`#8E8E93`).
+  - Primary Accent: `#00875A` (light) / `#30D158` or `#10E8A8` (dark) ensuring WCAG AA contrast.
+

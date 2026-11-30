@@ -71,7 +71,7 @@ export default function SettingsScreen() {
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         SUPPORTED PROTOCOL
       </Text>
-      <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         {PROTOCOLS.map((p, index) => {
           const isSelected = settings.protocol === p.value;
           const isLast = index === PROTOCOLS.length - 1;
@@ -113,7 +113,7 @@ export default function SettingsScreen() {
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         TUNNEL & DNS
       </Text>
-      <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.settingRow}>
           <View
             style={[
@@ -175,7 +175,7 @@ export default function SettingsScreen() {
           <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
             DNS RESOLVER ADDRESS
           </Text>
-          <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
+          <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
             <View style={styles.inputRow}>
               <TextInput
                 value={settings.dnsServer}
@@ -198,7 +198,7 @@ export default function SettingsScreen() {
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         ABOUT
       </Text>
-      <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.aboutRow}>
           <Text style={[styles.rowTitle, { color: colors.foreground }]}>
             Application Version
@@ -239,8 +239,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerArea: {
-    paddingHorizontal: 20,
-    marginBottom: 20,
+    paddingHorizontal: 16,
+    marginBottom: 16,
   },
   largeTitle: {
     fontSize: 34,
@@ -255,17 +255,19 @@ const styles = StyleSheet.create({
     letterSpacing: -0.24,
   },
   sectionHeader: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 0.6,
-    paddingHorizontal: 20,
-    marginBottom: 8,
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    letterSpacing: -0.08,
+    textTransform: "uppercase",
+    paddingHorizontal: 16,
+    marginBottom: 6,
   },
   groupedCard: {
     marginHorizontal: 16,
-    borderRadius: 16,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
-    marginBottom: 24,
+    marginBottom: 20,
   },
   protocolRow: {
     flexDirection: "row",

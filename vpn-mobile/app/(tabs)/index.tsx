@@ -79,7 +79,7 @@ export default function HomeScreen() {
     ? colors.connected
     : isConnecting
     ? colors.connecting
-    : colors.disconnected;
+    : colors.destructive;
 
   const topInset = Platform.OS === "web" ? 20 : insets.top;
   const bottomInset = Platform.OS === "web" ? 28 : insets.bottom;
@@ -103,16 +103,24 @@ export default function HomeScreen() {
     <ScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={{
-        paddingTop: topInset + 10,
+        paddingTop: topInset + 8,
         paddingBottom: bottomInset + 88,
       }}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.topStatusContainer}>
-        <View style={[styles.statusPill, { backgroundColor: colors.card }]}>
+        <View
+          style={[
+            styles.statusPill,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <Feather
             name={isConnected || isConnecting ? "lock" : "unlock"}
-            size={18}
+            size={15}
             color={statusColor}
             style={styles.statusIcon}
           />
@@ -135,7 +143,7 @@ export default function HomeScreen() {
       </View>
 
       {connectionError && (
-        <View style={[styles.errorBanner, { backgroundColor: colors.destructive + "18" }]}>
+        <View style={[styles.errorBanner, { backgroundColor: colors.destructive + "18", borderColor: colors.destructive + "33" }]}>
           <Feather name="alert-circle" size={16} color={colors.destructive} />
           <Text style={[styles.errorText, { color: colors.destructive }]}>
             {connectionError}
@@ -143,7 +151,16 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <View style={[styles.mainCard, { backgroundColor: colors.card }]}>
+      {/* Apple HIG Inset Grouped Action Card */}
+      <View
+        style={[
+          styles.mainCard,
+          {
+            backgroundColor: colors.card,
+            borderColor: colors.border,
+          },
+        ]}
+      >
         <Pressable
           onPress={() => {
             Haptics.selectionAsync();
@@ -152,7 +169,7 @@ export default function HomeScreen() {
           disabled={isConnecting || isConnected}
           style={({ pressed }) => [
             styles.serverRow,
-            { opacity: pressed || isConnecting || isConnected ? 0.7 : 1 },
+            { opacity: pressed || isConnecting || isConnected ? 0.65 : 1 },
           ]}
         >
           <View style={styles.serverRowLeft}>
@@ -177,8 +194,10 @@ export default function HomeScreen() {
               </Text>
             </View>
           </View>
-          <Feather name="chevron-right" size={20} color={colors.mutedForeground} />
+          <Feather name="chevron-right" size={18} color={colors.mutedForeground} />
         </Pressable>
+
+        <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
 
         <Animated.View style={{ transform: [{ scale: buttonPressAnim }] }}>
           <Pressable
@@ -189,7 +208,9 @@ export default function HomeScreen() {
             style={[
               styles.primaryButton,
               {
-                backgroundColor: isConnected || isConnecting
+                backgroundColor: isConnected
+                  ? colors.secondary
+                  : isConnecting
                   ? colors.secondary
                   : colors.primary,
               },
@@ -199,7 +220,9 @@ export default function HomeScreen() {
               style={[
                 styles.primaryButtonText,
                 {
-                  color: isConnected || isConnecting
+                  color: isConnected
+                    ? colors.destructive
+                    : isConnecting
                     ? colors.foreground
                     : colors.primaryForeground,
                 },
@@ -258,8 +281,17 @@ export default function HomeScreen() {
         </View>
       </View>
 
+      {/* Apple HIG Inset Grouped Telemetry Card */}
       {isConnected ? (
-        <View style={[styles.telemetryCard, { backgroundColor: colors.card }]}>
+        <View
+          style={[
+            styles.telemetryCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
           <View style={styles.telemetryItem}>
             <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
               Tunnel IP
@@ -289,7 +321,15 @@ export default function HomeScreen() {
         </View>
       ) : (
         selectedServer && (
-          <View style={[styles.telemetryCard, { backgroundColor: colors.card }]}>
+          <View
+            style={[
+              styles.telemetryCard,
+              {
+                backgroundColor: colors.card,
+                borderColor: colors.border,
+              },
+            ]}
+          >
             <View style={styles.telemetryItem}>
               <Text style={[styles.telemetryLabel, { color: colors.mutedForeground }]}>
                 Ping
@@ -329,28 +369,29 @@ const styles = StyleSheet.create({
   },
   topStatusContainer: {
     alignItems: "center",
-    marginBottom: 6,
-    paddingHorizontal: 20,
+    marginBottom: 4,
+    paddingHorizontal: 16,
   },
   statusPill: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
-    paddingHorizontal: 20,
-    borderRadius: 24,
+    paddingVertical: 6,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   statusIcon: {
-    marginRight: 8,
+    marginRight: 6,
   },
   statusText: {
-    fontSize: 17,
-    fontFamily: "Inter_700Bold",
+    fontSize: 15,
+    fontFamily: "Inter_600SemiBold",
     letterSpacing: -0.2,
   },
   labelSection: {
-    paddingHorizontal: 20,
-    marginTop: 6,
+    paddingHorizontal: 16,
+    marginTop: 4,
     marginBottom: 8,
   },
   subLabel: {
@@ -362,6 +403,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
     paddingVertical: 10,
     flexDirection: "row",
@@ -375,7 +417,8 @@ const styles = StyleSheet.create({
   },
   mainCard: {
     marginHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
     gap: 12,
   },
@@ -383,7 +426,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 6,
+    paddingVertical: 2,
+    minHeight: 44,
   },
   serverRowLeft: {
     flexDirection: "row",
@@ -394,7 +438,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   serverCountryText: {
-    fontSize: 16,
+    fontSize: 17,
     fontFamily: "Inter_600SemiBold",
     letterSpacing: -0.32,
   },
@@ -403,6 +447,10 @@ const styles = StyleSheet.create({
     fontFamily: "Inter_400Regular",
     letterSpacing: -0.08,
   },
+  cardDivider: {
+    height: StyleSheet.hairlineWidth,
+    width: "100%",
+  },
   primaryButton: {
     height: 50,
     borderRadius: 12,
@@ -410,8 +458,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   primaryButtonText: {
-    fontSize: 16,
-    fontFamily: "Inter_700Bold",
+    fontSize: 17,
+    fontFamily: "Inter_600SemiBold",
+    letterSpacing: -0.2,
   },
   secondaryActionsRow: {
     flexDirection: "row",
@@ -422,7 +471,7 @@ const styles = StyleSheet.create({
   },
   secondaryButton: {
     height: 44,
-    borderRadius: 12,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 10,
@@ -430,11 +479,13 @@ const styles = StyleSheet.create({
   secondaryButtonText: {
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
+    letterSpacing: -0.1,
   },
   telemetryCard: {
     marginHorizontal: 16,
-    marginTop: 14,
-    borderRadius: 14,
+    marginTop: 12,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingVertical: 14,
     paddingHorizontal: 16,
     flexDirection: "row",
@@ -448,15 +499,16 @@ const styles = StyleSheet.create({
   },
   telemetryLabel: {
     fontSize: 11,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Inter_500Medium",
     textTransform: "uppercase",
     letterSpacing: 0.5,
     marginBottom: 4,
   },
   telemetryValue: {
-    fontSize: 14,
+    fontSize: 16,
     fontFamily: "Inter_600SemiBold",
     fontVariant: ["tabular-nums"],
+    letterSpacing: -0.2,
   },
   verticalDivider: {
     width: StyleSheet.hairlineWidth,

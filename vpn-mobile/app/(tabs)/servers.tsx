@@ -248,14 +248,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerArea: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
     marginBottom: 8,
   },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 12,
+    marginBottom: 10,
   },
   largeTitle: {
     fontSize: 34,
@@ -267,36 +267,38 @@ const styles = StyleSheet.create({
     padding: 6,
   },
   searchBar: {
-    height: 38,
+    height: 36, // Apple standard search bar height
     borderRadius: 10,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     gap: 8,
-    marginBottom: 8,
+    marginBottom: 6,
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 16,
     fontFamily: "Inter_400Regular",
     paddingVertical: 0,
+    letterSpacing: -0.2,
   },
   itemWrapper: {
     overflow: "hidden",
   },
   firstItem: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
   },
   lastItem: {
-    borderBottomLeftRadius: 16,
-    borderBottomRightRadius: 16,
+    borderBottomLeftRadius: 12,
+    borderBottomRightRadius: 12,
   },
   serverRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 16,
-    paddingVertical: 13,
+    paddingVertical: 12,
+    minHeight: 52,
   },
   flagEmoji: {
     fontSize: 24,
@@ -324,8 +326,8 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pingBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
     borderRadius: 6,
   },
   pingText: {
@@ -341,7 +343,7 @@ const styles = StyleSheet.create({
   },
   rowSeparator: {
     height: StyleSheet.hairlineWidth,
-    marginLeft: 54, // Indented hairline so it does not cut the flag
+    marginLeft: 60, // Align exactly with text past flag
     backgroundColor: "transparent",
   },
   emptyContainer: {

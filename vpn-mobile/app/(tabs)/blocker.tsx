@@ -76,7 +76,7 @@ export default function BlockerScreen() {
       </View>
 
       {/* Master Protection Card (Inset Grouped) */}
-      <View style={[styles.masterCard, { backgroundColor: colors.card }]}>
+      <View style={[styles.masterCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         <View style={styles.masterTopRow}>
           <View style={styles.masterLeft}>
             <View
@@ -142,7 +142,7 @@ export default function BlockerScreen() {
       </View>
 
       {/* Private DNS Setup Card */}
-      <View style={[styles.masterCard, { backgroundColor: colors.card, marginBottom: 20 }]}>
+      <View style={[styles.masterCard, { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 20 }]}>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
             <Feather name="globe" size={18} color={colors.primary} />
@@ -200,7 +200,7 @@ export default function BlockerScreen() {
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         FILTER CATEGORIES
       </Text>
-      <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         {categories.map((cat, index) => {
           const catColor = CATEGORY_COLORS[cat.id] || colors.primary;
           const isLast = index === categories.length - 1;
@@ -267,7 +267,7 @@ export default function BlockerScreen() {
       <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         RECENT ACTIVITY
       </Text>
-      <View style={[styles.groupedCard, { backgroundColor: colors.card }]}>
+      <View style={[styles.groupedCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
         {recentBlocked.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
@@ -334,8 +334,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerArea: {
-    paddingHorizontal: 20,
-    marginBottom: 20,
+    paddingHorizontal: 16,
+    marginBottom: 16,
   },
   largeTitle: {
     fontSize: 34,
@@ -351,9 +351,10 @@ const styles = StyleSheet.create({
   },
   masterCard: {
     marginHorizontal: 16,
-    borderRadius: 18,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 16,
-    marginBottom: 28,
+    marginBottom: 20,
   },
   masterTopRow: {
     flexDirection: "row",
@@ -403,7 +404,7 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     fontSize: 11,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Inter_500Medium",
     marginBottom: 4,
     letterSpacing: 0.2,
   },
@@ -417,17 +418,19 @@ const styles = StyleSheet.create({
     height: 24,
   },
   sectionHeader: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-    letterSpacing: 0.6,
-    paddingHorizontal: 20,
+    fontSize: 13,
+    fontFamily: "Inter_500Medium",
+    letterSpacing: -0.08,
+    textTransform: "uppercase",
+    paddingHorizontal: 16,
     marginBottom: 8,
   },
   groupedCard: {
     marginHorizontal: 16,
-    borderRadius: 16,
+    borderRadius: 12,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
-    marginBottom: 24,
+    marginBottom: 20,
   },
   categoryRow: {
     flexDirection: "row",

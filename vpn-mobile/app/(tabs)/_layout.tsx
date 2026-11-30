@@ -2,9 +2,8 @@ import { Feather } from "@expo/vector-icons";
 import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
 import * as Haptics from "expo-haptics";
 import { Tabs } from "expo-router";
-import React, { useRef } from "react";
+import React from "react";
 import {
-  Animated,
   Platform,
   Pressable,
   StyleSheet,
@@ -25,7 +24,7 @@ const TAB_CONFIG: Record<
   settings: { label: "Settings", icon: "settings" },
 };
 
-function AirbnbTabItem({
+function AppleHIGTabItem({
   route,
   isFocused,
   onPress,
@@ -41,55 +40,36 @@ function AirbnbTabItem({
     icon: "circle",
   };
 
-  // Airbnb signature spring scale value
-  const scaleAnim = useRef(new Animated.Value(1)).current;
-
   const handlePress = () => {
-    // 1. Tactile haptic feedback
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-
-    // 2. Airbnb signature spring bounce sequence:
-    // Compress down slightly, then spring overshoot and settle
-    scaleAnim.setValue(0.82);
-    Animated.spring(scaleAnim, {
-      toValue: 1,
-      mass: 0.6,
-      stiffness: 320,
-      damping: 11, // Low damping = classic Airbnb lively bounce!
-      useNativeDriver: true,
-    }).start();
-
+    Haptics.selectionAsync();
     onPress();
   };
+
+  const activeColor = colors.primary;
+  const inactiveColor = colors.mutedForeground;
 
   return (
     <Pressable
       onPress={handlePress}
-      accessibilityRole="button"
+      accessibilityRole="tab"
       accessibilityState={isFocused ? { selected: true } : {}}
-      style={styles.tabItem}
+      style={({ pressed }) => [
+        styles.tabItem,
+        { opacity: pressed ? 0.7 : 1 },
+      ]}
     >
-      <Animated.View
-        style={[
-          styles.iconContainer,
-          {
-            transform: [{ scale: scaleAnim }],
-            backgroundColor: isFocused ? colors.primary + "18" : "transparent",
-          },
-        ]}
-      >
-        <Feather
-          name={config.icon}
-          size={20}
-          color={isFocused ? colors.primary : colors.mutedForeground}
-        />
-      </Animated.View>
+      <Feather
+        name={config.icon}
+        size={22}
+        color={isFocused ? activeColor : inactiveColor}
+        style={styles.tabIcon}
+      />
       <Text
         style={[
           styles.tabLabel,
           {
-            color: isFocused ? colors.foreground : colors.mutedForeground,
-            fontFamily: isFocused ? "Inter_600SemiBold" : "Inter_400Regular",
+            color: isFocused ? activeColor : inactiveColor,
+            fontFamily: isFocused ? "Inter_600SemiBold" : "Inter_500Medium",
           },
         ]}
       >
@@ -99,7 +79,7 @@ function AirbnbTabItem({
   );
 }
 
-function AirbnbTabBar({
+function AppleHIGTabBar({
   state,
   descriptors,
   navigation,
@@ -107,7 +87,8 @@ function AirbnbTabBar({
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
-  const bottomInset = isWeb ? 10 : Math.max(insets.bottom, 10);
+  // Apple HIG standard 49pt bar height + bottom inset
+  const bottomInset = isWeb ? 8 : Math.max(insets.bottom, 8);
 
   return (
     <View
@@ -136,7 +117,7 @@ function AirbnbTabBar({
         };
 
         return (
-          <AirbnbTabItem
+          <AppleHIGTabItem
             key={route.key}
             route={route}
             isFocused={isFocused}
@@ -152,7 +133,7 @@ function AirbnbTabBar({
 export default function TabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <AirbnbTabBar {...props} />}
+      tabBar={(props) => <AppleHIGTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
@@ -173,23 +154,22 @@ const styles = StyleSheet.create({
     bottom: 0,
     left: 0,
     right: 0,
+    height: 49 + 8, // Apple standard 49pt base height
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingTop: 8,
-    elevation: 0,
+    paddingTop: 6,
+    elevation: 8,
   },
   tabItem: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    paddingVertical: 2,
   },
-  iconContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 5,
-    borderRadius: 14,
-    marginBottom: 3,
+  tabIcon: {
+    marginBottom: 4,
   },
   tabLabel: {
-    fontSize: 11,
-    letterSpacing: -0.1,
+    fontSize: 10,
+    letterSpacing: 0.1,
   },
 });
