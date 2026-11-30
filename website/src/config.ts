@@ -15,7 +15,7 @@ export const SITE_CONFIG = {
   tagline: 'Private network shield & encrypted tunnel suite',
   githubUrl: 'https://github.com/quntaniks/veilora',
   releaseUrl: 'https://github.com/quntaniks/veilora/releases/latest',
-  license: 'GPL-3.0',
+  license: 'MIT',
   downloads: [
     {
       os: 'Windows',
@@ -54,6 +54,33 @@ export const SITE_CONFIG = {
       sha256: '',
       url: 'https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_arm64.zip',
     },
+    {
+      os: 'Android',
+      arch: 'Universal (arm64 / x86_64)',
+      format: '.apk',
+      filename: 'Veilora-android.apk',
+      size: '55 MB',
+      sha256: '125f685a1fe4549c6021bc57bda93d51c9e1965a2926f1d6ec02a3e62f09958b',
+      url: 'https://github.com/quntaniks/veilora/releases/latest/download/Veilora-android.apk',
+    },
+    {
+      os: 'Linux',
+      arch: 'AMD64',
+      format: '.tar.gz',
+      filename: 'Veilora_linux_amd64.tar.gz',
+      size: '45 MB',
+      sha256: '',
+      url: 'https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_amd64.tar.gz',
+    },
+    {
+      os: 'Linux',
+      arch: 'ARM64',
+      format: '.tar.gz',
+      filename: 'Veilora_linux_arm64.tar.gz',
+      size: '44 MB',
+      sha256: '',
+      url: 'https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_arm64.tar.gz',
+    },
   ] as DownloadItem[],
   metrics: [
     { value: '352,410', label: 'Loaded Filter Rules', sub: 'Compiled into memory Radix tree' },
@@ -80,11 +107,11 @@ export const SITE_CONFIG = {
     },
     {
       q: 'Which operating systems and architectures are supported?',
-      a: 'Veilora supports Windows 10 and 11 (x64), macOS (Apple Silicon M-series & Intel Universal), Linux (x86_64 AppImage and Debian/Ubuntu .deb), and Android mobile devices (via our companion React Native / Go mobile APK).'
+      a: 'Veilora supports Windows 10 and 11 (x64 & ARM64), Linux (AMD64 & ARM64 tarballs), and Android 7.0+ (universal APK with built-in OpenVPN via Android VpnService across arm64-v8a, armeabi-v7a, x86, and x86_64).'
     },
     {
       q: 'Is Veilora free and open source?',
-      a: 'Yes, 100%. Veilora is licensed under the GNU General Public License v3.0 (GPL-3.0). You are free to inspect the Go and TypeScript source code, compile it yourself, and audit every packet handling path.'
+      a: 'Yes, 100%. Veilora is licensed under the MIT License, with bundled third-party OpenVPN (GPLv2 with OpenSSL exception) and SoftEther (Apache-2.0) runtimes and full corresponding source available on GitHub.'
     }
   ]
 };

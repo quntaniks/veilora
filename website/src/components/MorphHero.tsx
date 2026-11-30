@@ -213,22 +213,38 @@ export const MorphHero: React.FC = () => {
           Veilora is a lightweight, open-source privacy client that stops ads, telemetry, and trackers at the DNS layer, with built-in encrypted VPN tunneling.
         </p>
 
-        {/* Primary Download for Windows CTA */}
+        {/* Primary Download CTAs */}
         <div
           style={{
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
-            gap: '10px',
+            gap: '12px',
           }}
         >
-          <Button
-            size="lg"
-            href="https://github.com/quntaniks/veilora/releases/latest"
-            icon={<WindowsLogo style={{ width: '18px', height: '18px' }} fill="#0078D4" />}
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              justifyContent: 'center',
+              gap: '12px',
+            }}
           >
-            Download for Windows
-          </Button>
+            <Button
+              size="lg"
+              href="https://github.com/quntaniks/veilora/releases/latest"
+              icon={<WindowsLogo style={{ width: '18px', height: '18px' }} fill="#0078D4" />}
+            >
+              Download for Windows
+            </Button>
+            <Button
+              size="lg"
+              href="https://github.com/quntaniks/veilora/releases/latest/download/Veilora-android.apk"
+              icon={<AndroidLogo style={{ width: '18px', height: '18px' }} />}
+            >
+              Download Android APK
+            </Button>
+          </div>
           <span
             style={{
               fontSize: '12px',
@@ -237,7 +253,7 @@ export const MorphHero: React.FC = () => {
               letterSpacing: '-0.005em',
             }}
           >
-            Windows 10 / 11 · 64-bit · Free & Open Source
+            Windows 10 / 11 · Linux · Android 7.0+ APK · Free & Open Source
           </span>
         </div>
     </div>

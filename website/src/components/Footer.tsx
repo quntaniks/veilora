@@ -11,6 +11,7 @@ const PRODUCT_LINKS: FooterLink[] = [
   { label: 'Exit Nodes Map', href: '#exit-nodes' },
   { label: 'Multi-Protocol Tunnel', href: '#protocols' },
   { label: 'Windows Client', href: 'https://github.com/quntaniks/veilora/releases/latest', isExternal: true },
+  { label: 'Android APK', href: 'https://github.com/quntaniks/veilora/releases/latest/download/Veilora-android.apk', isExternal: true },
 ];
 
 const OPEN_SOURCE_LINKS: FooterLink[] = [
