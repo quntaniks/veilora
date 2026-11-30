@@ -17,9 +17,9 @@ Downloads are published automatically and links below update with the latest bui
 | Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_arm64.zip) |
 | Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_amd64.tar.gz) |
 | Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_arm64.tar.gz) |
-| Android | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | [veilora-android-preview (CI artifact)](https://github.com/quntaniks/veilora/actions/runs/46361610107#artifacts) |
+| Android | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | [Veilora-android.apk](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-android.apk) |
 
-GitHub [All releases](https://github.com/quntaniks/veilora/releases) contains versioned and rolling desktop builds. Android preview APKs are uploaded as debug-signed artifacts in [Build Android APK](https://github.com/quntaniks/veilora/actions/workflows/build-android.yml) (not yet published to `releases/latest`). Windows and macOS signatures depend on repository signing credentials.
+GitHub [All releases](https://github.com/quntaniks/veilora/releases) contains versioned and rolling builds. `Veilora-android.apk` is currently debug-signed; Windows and macOS signatures depend on repository signing credentials.
 
 ## Interface
 
