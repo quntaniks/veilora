@@ -129,8 +129,8 @@ object DnsPacketFilter {
     val domain = domainParts.joinToString(".")
 
     val filterResult = ZenFilterEngine.instance.evaluate(domain)
-    val isBlocked = filterResult is FilterResult.Blocked
-    val category = (filterResult as? FilterResult.Blocked)?.category
+    val isBlocked = filterResult is FilterResult.Blocked || isAdDomain(domain)
+    val category = (filterResult as? FilterResult.Blocked)?.category ?: if (isBlocked) "Advertisements" else null
 
     return DnsQuery(
       domain = domain,

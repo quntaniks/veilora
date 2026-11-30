@@ -156,9 +156,9 @@ class VeiloraVpnService : VpnService() {
       val builder = Builder()
         .setSession("Veilora Ad Blocker")
         .setMtu(1500)
-        .addAddress("10.222.0.1", 32)
-        .addDnsServer("10.222.0.1")
-        .addRoute("10.222.0.1", 32)
+        .addAddress("10.222.0.1", 30)
+        .addDnsServer("10.222.0.2")
+        .addRoute("10.222.0.2", 32)
         .setBlocking(true)
 
       val pfd = builder.establish()
@@ -176,7 +176,7 @@ class VeiloraVpnService : VpnService() {
       val server = LocalDnsVpnServer(
         service = this,
         tunPfd = pfd,
-        upstreamDnsIps = listOf("94.140.14.14", "1.1.1.1"),
+        upstreamDnsIps = listOf("1.1.1.1", "8.8.8.8", "1.0.0.1", "8.8.4.4", "94.140.14.14"),
         onBlockStats = { adsBlocked, queriesTotal, lastBlocked, lastCat ->
           val stats = ZenFilterEngine.instance.getStats()
           VpnStateStore.update { prev ->
