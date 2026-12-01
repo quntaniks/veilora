@@ -1,6 +1,17 @@
 name: Build Android APK
 
 on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/**'
+  pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/**'
   workflow_dispatch:
     inputs:
       profile:
@@ -10,8 +21,13 @@ on:
         type: choice
         options: [preview, production]
 
+# Keep production release builds separate from push, PR, and preview builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.profile == 'production' && 'production' || 'ci' }}
+  cancel-in-progress: ${{ inputs.profile != 'production' }}
+
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
@@ -20,10 +36,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
 
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+          cache: npm
+          cache-dependency-path: vpn-mobile/package-lock.json
 
       - uses: actions/setup-python@v5
         with:
@@ -33,6 +53,10 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
       - uses: android-actions/setup-android@v3
         with:
@@ -56,10 +80,10 @@ jobs:
       - name: Run native unit tests and build APK
         working-directory: vpn-mobile/android
         env:
-          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEYSTORE_PATH: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEYSTORE_PATH || '' }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           ./gradlew :veilora-vpn:testReleaseUnitTest :app:assembleRelease
           mkdir -p ../build
@@ -75,8 +99,19 @@ jobs:
           path: vpn-mobile/build/app.apk
           retention-days: 30
 
-      - name: Create GitHub Release (on production build)
-        if: github.event.inputs.profile == 'production'
+  release:
+    name: Draft Android release
+    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'production'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: veilora-android-production
+          path: vpn-mobile/build
+      - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-${{ github.run_number }}

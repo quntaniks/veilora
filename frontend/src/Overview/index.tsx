@@ -1,363 +1,469 @@
-import { Icon } from '@blueprintjs/core';
+import { Dialog, Icon, Spinner } from '@blueprintjs/core';
 import NumberFlow from '@number-flow/react';
-import { type CSSProperties, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { AppToaster } from '@/common/toaster';
-import { FilterCommandDialog } from '@/components/FilterCommandDialog';
-import { FluidCopyButton } from '@/components/FluidCopyButton';
-import { FluidSwitch } from '@/components/FluidSwitch';
 import type { AppTab } from '@/components/Navigation';
 import { OfficialFlag } from '@/components/OfficialFlag';
-import { RulesCommandDialog } from '@/components/RulesCommandDialog';
-import { ServerCommandDialog } from '@/components/ServerCommandDialog';
+import { ServerBrowser } from '@/components/ServerBrowser';
+import { SessionStrip } from '@/components/SessionStrip';
 import { SessionTimer } from '@/components/SessionTimer';
-import { StatusText } from '@/components/StatusText';
+import { WorldMap } from '@/components/WorldMap';
 import { useProxyState } from '@/context/ProxyStateContext';
 import { useVPNState } from '@/context/VPNStateContext';
 import { RequestLog } from '@/RequestLog';
-import { StartProxy, StopProxy, VPNConnectBest, VPNDisconnect } from 'wails/go/app/App';
-import { GetFilterLists, GetPort, GetRules } from 'wails/go/config/Config';
+import { StartProxy, StopProxy } from 'wails/go/app/App';
 
 import './index.css';
 
+function vpnHeadline(state: string, isConnected: boolean): string {
+  if (isConnected) return 'Connected';
+  switch (state) {
+    case 'preparing':
+    case 'connecting':
+    case 'reconnecting':
+      return 'Connecting';
+    case 'disconnecting':
+      return 'Disconnecting';
+    case 'error':
+      return 'Connection failed';
+    default:
+      return 'Ready to connect';
+  }
+}
+
 export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) {
-  const { proxyState, sessionBlocks } = useProxyState();
-  const { vpnInfo, vpnState, engine, setEngine, isConnected, isTransitioning, setPendingAction, connectedSeconds } =
-    useVPNState();
+  const { proxyState, proxyError, clearProxyError, sessionBlocks } = useProxyState();
+  const {
+    vpnInfo,
+    vpnState,
+    engine,
+    setEngine,
+    isConnected,
+    isTransitioning,
+    connectedSeconds,
+    uploadBps,
+    downloadBps,
+    trafficHistory,
+    servers,
+    selectedServer,
+    setSelectedServer,
+    autoSelect,
+    vpnError,
+    connectVPN,
+    disconnectVPN,
+  } = useVPNState();
 
-  const [filterStats, setFilterStats] = useState({ enabled: 0, total: 0 });
-  const [customRulesCount, setCustomRulesCount] = useState(0);
-  const [proxyPort, setProxyPort] = useState<number>(8899);
-  const [filterDialogOpen, setFilterDialogOpen] = useState(false);
-  const [rulesDialogOpen, setRulesDialogOpen] = useState(false);
-  const [serversDialogOpen, setServersDialogOpen] = useState(false);
+  const [proxyPendingAction, setProxyPendingAction] = useState<{
+    action: 'starting' | 'stopping';
+    fromState: typeof proxyState;
+  } | null>(null);
+  const [localProxyError, setLocalProxyError] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
+  const [mapCountryFilter, setMapCountryFilter] = useState('');
 
-  const [hoveredCard, setHoveredCard] = useState<number | null>(null);
-  const [lastHoveredCard, setLastHoveredCard] = useState(0);
-  const [canSlideCard, setCanSlideCard] = useState(false);
-
-  const refreshFilterStats = useCallback(() => {
-    GetFilterLists()
-      .then((lists) => {
-        const safeLists = lists ?? [];
-        setFilterStats({
-          enabled: safeLists.filter((l) => l.enabled).length,
-          total: safeLists.length,
-        });
-      })
-      .catch(() => {});
-  }, []);
-
-  const refreshRulesCount = useCallback(() => {
-    GetRules()
-      .then((rules) => {
-        const count = (rules ?? []).filter((line) => {
-          const trimmed = line.trim();
-          return trimmed.length > 0 && !trimmed.startsWith('!');
-        }).length;
-        setCustomRulesCount(count);
-      })
-      .catch(() => {});
-  }, []);
-
-  const updateCardHover = useCallback(
-    (idx: number | null) => {
-      if (idx === null) {
-        setHoveredCard(null);
-        setCanSlideCard(false);
-        return;
-      }
-      setCanSlideCard(hoveredCard !== null && hoveredCard !== idx);
-      setHoveredCard(idx);
-      setLastHoveredCard(idx);
-    },
-    [hoveredCard],
-  );
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([GetFilterLists().catch(() => []), GetRules().catch(() => []), GetPort().catch(() => 8899)]).then(
-      ([lists, rules, port]) => {
-        if (!active) return;
-        const safeLists = lists ?? [];
-        setFilterStats({
-          enabled: safeLists.filter((l) => l.enabled).length,
-          total: safeLists.length,
-        });
-        const ruleLines = (rules ?? []).filter((line) => {
-          const trimmed = line.trim();
-          return trimmed.length > 0 && !trimmed.startsWith('!');
-        }).length;
-        setCustomRulesCount(ruleLines);
-        if (port) setProxyPort(port);
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, []);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const drawerSearchInputRef = useRef<HTMLInputElement | null>(null);
+  const drawerOpenerRef = useRef<HTMLButtonElement | null>(null);
 
   const isProxyActive = proxyState === 'on';
-  const isProxyLoading = proxyState === 'loading';
+  const isProxyPendingLocal = proxyPendingAction !== null && proxyPendingAction.fromState === proxyState;
+  const isProxyLoading = proxyState === 'loading' || isProxyPendingLocal;
+  const activeProxyPendingKind = isProxyLoading ? (proxyPendingAction?.action ?? null) : null;
+  const effectiveProxyError = isProxyLoading ? null : localProxyError || proxyError;
+  const effectiveVpnError = isConnected || isTransitioning ? null : vpnError;
+
+  const matchedActiveServer = useMemo(() => {
+    if (!isConnected) return null;
+    return (
+      servers.find(
+        (s) =>
+          (vpnInfo.serverHostName && s.hostName === vpnInfo.serverHostName) ||
+          (vpnInfo.serverIP && s.ip === vpnInfo.serverIP),
+      ) ?? null
+    );
+  }, [isConnected, servers, vpnInfo.serverHostName, vpnInfo.serverIP]);
 
   const handleProxyToggle = (next: boolean) => {
-    if (next) {
-      StartProxy();
+    if (isProxyLoading) return;
+    setLocalProxyError(null);
+    clearProxyError();
+    setProxyPendingAction({ action: next ? 'starting' : 'stopping', fromState: proxyState });
+    const action = next ? StartProxy() : StopProxy();
+    action.catch((err) => {
+      setProxyPendingAction(null);
+      const message = `${next ? 'Failed to enable Ad Shield' : 'Failed to pause Ad Shield'}: ${String(err)}`;
+      setLocalProxyError(message);
+    });
+  };
+
+  const handlePowerClick = () => {
+    if (isTransitioning) return;
+    if (isConnected) {
+      disconnectVPN().catch(() => {});
     } else {
-      StopProxy();
+      connectVPN().catch(() => {});
     }
   };
 
-  const handleVpnToggle = (next: boolean) => {
-    if (next) {
-      setPendingAction('connecting');
-      VPNConnectBest('', engine, false, true).catch((err) => {
-        setPendingAction(null);
-        AppToaster.show({
-          message: `VPN connection failed: ${String(err)}`,
-          intent: 'danger',
-        });
-      });
+  const openServerDrawer = useCallback((opener?: HTMLButtonElement | null) => {
+    if (opener) {
+      drawerOpenerRef.current = opener;
+    }
+    setDrawerOpen(true);
+  }, []);
+
+  const closeServerDrawer = useCallback(() => {
+    setDrawerOpen(false);
+    window.requestAnimationFrame(() => {
+      drawerOpenerRef.current?.focus();
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!drawerOpen) return;
+    const timer = window.setTimeout(() => {
+      drawerSearchInputRef.current?.focus();
+    }, 30);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closeServerDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [drawerOpen, closeServerDrawer]);
+
+  const handleChangeServer = () => {
+    if (searchInputRef.current && searchInputRef.current.offsetParent !== null) {
+      searchInputRef.current.focus();
+      searchInputRef.current.select();
     } else {
-      setPendingAction('disconnecting');
-      VPNDisconnect().catch((err) => {
-        setPendingAction(null);
-        AppToaster.show({
-          message: `VPN disconnect failed: ${String(err)}`,
-          intent: 'danger',
-        });
-      });
+      openServerDrawer(drawerOpenerRef.current);
     }
   };
+
+  const targetSummary = isConnected
+    ? vpnInfo.countryLong || vpnInfo.serverHostName || 'Connected relay'
+    : selectedServer && !autoSelect
+      ? `${selectedServer.countryLong || selectedServer.countryShort} · ${selectedServer.hostName}`
+      : 'Automatic · Chooses a relay when you connect.';
+
+  const isSwitchingTarget =
+    isConnected &&
+    selectedServer !== null &&
+    !autoSelect &&
+    selectedServer.hostName !== vpnInfo.serverHostName &&
+    selectedServer.ip !== vpnInfo.serverIP;
+
+  const powerActionLabel =
+    vpnState === 'disconnecting'
+      ? 'Disconnecting…'
+      : isTransitioning
+        ? 'Connecting…'
+        : isConnected
+          ? 'Disconnect'
+          : 'Connect';
 
   return (
-    <div className="overview">
-      {/* 1. Separate Ad Shield & VPN Tunnel Cards with Fluid Functionalism 2-D Hover */}
-      <section
-        className="overview-cards"
-        aria-label="Privacy Controls"
-        style={{ '--card-hover-idx': lastHoveredCard } as CSSProperties}
-        onPointerLeave={() => updateCardHover(null)}
-      >
-        <span
-          className={`overview-cards__hover ${hoveredCard !== null ? 'is-visible' : ''} ${canSlideCard ? 'can-slide' : ''}`}
-          aria-hidden="true"
+    <div className="overview-shell">
+      {/* Column 1 (desktop): Docked Server Browser */}
+      <div className="overview-shell__browser">
+        <ServerBrowser
+          searchInputRef={searchInputRef}
+          countryCode={mapCountryFilter}
+          onClearCountry={() => setMapCountryFilter('')}
+        />
+      </div>
+
+      {/* Column 2: Central Dotted Map + Session Detail Strip */}
+      <div className="overview-shell__center">
+        <WorldMap
+          servers={servers}
+          selectedServer={selectedServer}
+          activeCountryCode={vpnInfo.countryShort}
+          activeHostName={vpnInfo.serverHostName}
+          isConnected={isConnected}
+          onSelectServer={(s) => {
+            setSelectedServer(s);
+            setMapCountryFilter(s.countryShort?.trim().toUpperCase() ?? '');
+          }}
         />
 
-        {/* Card 1: Ad Shield */}
-        <div className={`overview-card ${isProxyActive ? 'is-active' : ''}`} onPointerEnter={() => updateCardHover(0)}>
-          <div className="overview-card__header">
-            <div className="overview-card__title-group">
-              <div className="overview-card__icon">
-                <Icon icon="shield" size={16} />
-              </div>
-              <div className="overview-card__heading">
-                <h2>Ad Shield</h2>
-                <span className={`service-state ${isProxyActive ? 'is-active' : ''}`}>
-                  <span className="status-dot" />
-                  <StatusText>{isProxyLoading ? 'Starting…' : isProxyActive ? 'Active' : 'Paused'}</StatusText>
-                </span>
-              </div>
-            </div>
-            <FluidSwitch
-              checked={isProxyActive}
-              disabled={isProxyLoading}
-              aria-label="Toggle Ad Shield"
-              onChange={handleProxyToggle}
-            />
-          </div>
+        <SessionStrip
+          isConnected={isConnected}
+          connectedCountryCode={vpnInfo.countryShort}
+          connectedCountryName={vpnInfo.countryLong}
+          connectedHostName={vpnInfo.serverHostName}
+          connectedIP={vpnInfo.serverIP}
+          connectedSeconds={connectedSeconds}
+          engine={engine}
+          selectedServer={selectedServer}
+          matchedActiveServer={matchedActiveServer}
+          uploadBps={uploadBps}
+          downloadBps={downloadBps}
+          trafficHistory={trafficHistory}
+          onChangeServer={handleChangeServer}
+        />
+      </div>
 
-          <div className="overview-card__details">
-            <div className="overview-card__detail-row">
-              <span className="overview-card__detail-label">Filter lists</span>
-              <span className="overview-card__detail-value">
-                <NumberFlow value={filterStats.enabled} /> / <NumberFlow value={filterStats.total} /> active
-              </span>
-            </div>
-            <div className="overview-card__detail-row">
-              <span className="overview-card__detail-label">Custom rules</span>
-              <span className="overview-card__detail-value">
-                <NumberFlow value={customRulesCount} /> rules
-              </span>
-            </div>
-            <div className="overview-card__detail-row">
-              <span className="overview-card__detail-label">
-                {isProxyActive ? 'Blocked this session' : 'Local proxy'}
-              </span>
-              <span className="overview-card__detail-value">
-                {isProxyActive ? (
-                  <NumberFlow value={sessionBlocks} trend={1} />
-                ) : (
-                  <span className="overview-card__mono">127.0.0.1:{proxyPort}</span>
+      {/* Column 3: Connection Panel + Ad Shield + Request Activity */}
+      <aside className="overview-shell__panel" aria-label="Connection panel">
+        {/* VPN Connection Section */}
+        <section className="conn-panel__vpn" aria-label="VPN connection">
+          <div className="conn-panel__header">
+            <div className="conn-panel__title-wrap">
+              <h1 className="conn-panel__headline">{vpnHeadline(vpnState, isConnected)}</h1>
+              <div className="conn-panel__target">
+                {(isConnected ? vpnInfo.countryShort : selectedServer?.countryShort) && (
+                  <OfficialFlag
+                    code={isConnected ? vpnInfo.countryShort : (selectedServer?.countryShort ?? '')}
+                    title={targetSummary}
+                  />
                 )}
-              </span>
-            </div>
-          </div>
-
-          <div className="overview-card__actions">
-            <button type="button" className="overview-card__link" onClick={() => setFilterDialogOpen(true)}>
-              <Icon icon="filter" size={13} />
-              <span>Filter lists</span>
-            </button>
-            <button type="button" className="overview-card__link" onClick={() => setRulesDialogOpen(true)}>
-              <Icon icon="code" size={13} />
-              <span>Rules</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Card 2: VPN Tunnel */}
-        <div className={`overview-card ${isConnected ? 'is-active' : ''}`} onPointerEnter={() => updateCardHover(1)}>
-          <div className="overview-card__header">
-            <div className="overview-card__title-group">
-              <div className="overview-card__icon">
-                <Icon icon="globe-network" size={16} />
+                <span className="conn-panel__target-text" title={targetSummary}>
+                  {targetSummary}
+                </span>
+                <button
+                  ref={drawerOpenerRef}
+                  type="button"
+                  className="conn-panel__servers-btn"
+                  onClick={(e) => openServerDrawer(e.currentTarget)}
+                >
+                  Servers
+                </button>
               </div>
-              <div className="overview-card__heading">
-                <h2>VPN Tunnel</h2>
-                <span className={`service-state ${isConnected ? 'is-active' : ''}`}>
-                  <span className="status-dot" />
-                  <StatusText>
-                    {isConnected
-                      ? 'Connected'
-                      : vpnState === 'disconnecting'
-                        ? 'Disconnecting…'
-                        : isTransitioning
-                          ? 'Connecting…'
-                          : 'Disconnected'}
-                  </StatusText>
+            </div>
+            <span
+              className={`conn-panel__badge ${
+                isConnected ? 'is-connected' : isTransitioning ? 'is-pending' : effectiveVpnError ? 'is-error' : ''
+              }`}
+              title={vpnHeadline(vpnState, isConnected)}
+              aria-hidden="true"
+            >
+              <Icon icon="shield" size={16} />
+            </span>
+          </div>
+
+          <div className="conn-panel__power-wrap">
+            <button
+              type="button"
+              className={`power-button ${isConnected ? 'is-connected' : ''} ${isTransitioning ? 'is-pending' : ''}`}
+              disabled={isTransitioning}
+              aria-busy={isTransitioning}
+              aria-label={isConnected ? 'Disconnect VPN' : 'Connect VPN'}
+              title={
+                isConnected
+                  ? 'Disconnect the active VPN tunnel'
+                  : `Connect via ${engine === 'softether' ? 'SoftEther' : 'OpenVPN'} to ${targetSummary}`
+              }
+              onClick={handlePowerClick}
+            >
+              <span className="power-button__ring" aria-hidden="true" />
+              <span className="power-button__face">
+                {isTransitioning ? (
+                  <Spinner size={24} className="power-button__spinner" />
+                ) : (
+                  <svg
+                    width="24"
+                    height="24"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 2v10" />
+                    <path d="M18.4 6.6a9 9 0 1 1-12.77.04" />
+                  </svg>
+                )}
+                <span className="power-button__label">{powerActionLabel}</span>
+              </span>
+            </button>
+          </div>
+
+          <div className="conn-panel__meta">
+            <div className="conn-panel__meta-row">
+              <span className="conn-panel__meta-label">Protocol</span>
+              <div className="vpn-protocol-switch" role="group" aria-label="VPN Protocol">
+                <button
+                  type="button"
+                  className={`vpn-protocol-btn ${engine === 'openvpn' ? 'is-selected' : ''}`}
+                  disabled={isTransitioning || isConnected}
+                  title="Use OpenVPN protocol (widest compatibility)"
+                  onClick={() => setEngine('openvpn')}
+                >
+                  OpenVPN
+                </button>
+                <button
+                  type="button"
+                  className={`vpn-protocol-btn ${engine === 'softether' ? 'is-selected' : ''}`}
+                  disabled={isTransitioning || isConnected}
+                  title="Use SoftEther VPN protocol (high throughput)"
+                  onClick={() => setEngine('softether')}
+                >
+                  SoftEther
+                </button>
+              </div>
+            </div>
+
+            {isConnected && (
+              <div className="conn-panel__meta-row">
+                <span className="conn-panel__meta-label">Relay IP · Duration</span>
+                <span className="conn-panel__meta-value">
+                  {vpnInfo.serverIP || '—'} · <SessionTimer seconds={connectedSeconds} />
                 </span>
               </div>
-            </div>
-            <FluidSwitch
-              checked={isConnected || (isTransitioning && vpnState !== 'disconnecting')}
-              disabled={isTransitioning}
-              pending={isTransitioning}
-              aria-label="Toggle VPN Tunnel"
-              onChange={handleVpnToggle}
-            />
-          </div>
-
-          <div className="overview-card__details">
-            {isConnected ? (
-              <>
-                <div className="overview-card__detail-row">
-                  <span className="overview-card__detail-label">Endpoint</span>
-                  <span className="overview-card__detail-value">
-                    <OfficialFlag code={vpnInfo.countryShort} />
-                    <span>{vpnInfo.countryLong || vpnInfo.countryShort || 'Relay'}</span>
-                  </span>
-                </div>
-                <div className="overview-card__detail-row">
-                  <span className="overview-card__detail-label">Relay IP</span>
-                  <span className="overview-card__detail-value overview-card__mono">
-                    <span>{vpnInfo.serverIP || vpnInfo.serverHostName || '—'}</span>
-                    {vpnInfo.serverIP && <FluidCopyButton value={vpnInfo.serverIP} label="Copy relay IP" />}
-                  </span>
-                </div>
-                <div className="overview-card__detail-row">
-                  <span className="overview-card__detail-label">Protocol · Session</span>
-                  <span className="overview-card__detail-value">
-                    {vpnInfo.engine === 'softether' ? 'SoftEther' : 'OpenVPN'} ·{' '}
-                    <SessionTimer seconds={connectedSeconds} />
-                  </span>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="overview-card__detail-row">
-                  <span className="overview-card__detail-label">Exit node</span>
-                  <span className="overview-card__detail-value">Best available relay</span>
-                </div>
-                <div className="overview-card__detail-row">
-                  <span className="overview-card__detail-label">Protocol</span>
-                  <span className="overview-card__detail-value">
-                    {engine === 'softether' ? 'SoftEther' : 'OpenVPN'}
-                  </span>
-                </div>
-                <div className="overview-card__detail-row">
-                  <span className="overview-card__detail-label">DNS protection</span>
-                  <span className="overview-card__detail-value">Enforced on connect</span>
-                </div>
-              </>
             )}
           </div>
 
-          <div className="overview-card__actions">
-            <div className="vpn-protocol-switch" role="group" aria-label="VPN Protocol">
-              <button
-                type="button"
-                className={`vpn-protocol-btn ${engine === 'openvpn' ? 'is-selected' : ''}`}
-                disabled={isTransitioning || isConnected}
-                onClick={() => setEngine('openvpn')}
-              >
-                OpenVPN
-              </button>
-              <button
-                type="button"
-                className={`vpn-protocol-btn ${engine === 'softether' ? 'is-selected' : ''}`}
-                disabled={isTransitioning || isConnected}
-                onClick={() => setEngine('softether')}
-              >
-                SoftEther
-              </button>
+          {isSwitchingTarget && (
+            <div className="conn-panel__notice" role="status">
+              Disconnect before switching to {selectedServer?.hostName}.
             </div>
-            <button type="button" className="overview-card__link" onClick={() => setServersDialogOpen(true)}>
-              <Icon icon="globe-network" size={13} />
-              <span>Browse servers</span>
-              <Icon icon="arrow-right" size={12} />
-            </button>
-          </div>
-        </div>
-      </section>
+          )}
 
-      {/* 2. Request Activity */}
-      <section className="overview-activity" aria-label="Request Activity">
-        <div className="overview-activity__header">
-          <h3>Request Activity</h3>
-          <span className={`service-state ${isProxyActive ? 'is-active' : ''}`}>
-            <span className="status-dot" />
-            <span>{isProxyActive ? 'Live' : 'Paused'}</span>
-          </span>
-        </div>
-
-        {isProxyActive ? (
-          <RequestLog />
-        ) : (
-          <div className="overview-activity__paused">
-            <div className="overview-activity__paused-info">
-              <Icon icon="shield" size={15} />
-              <span>Ad Shield is paused. Enable blocking to inspect live filtered requests.</span>
+          {effectiveVpnError && (
+            <div className="conn-panel__error" role="alert">
+              <Icon icon="error" size={14} />
+              <div className="conn-panel__error-body">
+                <span>{effectiveVpnError}</span>
+                <button type="button" className="conn-panel__retry-btn" onClick={() => connectVPN().catch(() => {})}>
+                  Retry
+                </button>
+              </div>
             </div>
+          )}
+        </section>
+
+        {/* Ad Shield Section */}
+        <section className="conn-panel__shield" aria-label="Ad Shield">
+          <div className="conn-panel__shield-head">
+            <div>
+              <h2 className="conn-panel__section-title">Ad Shield</h2>
+              <span
+                className={`service-state ${
+                  isProxyLoading ? 'is-pending' : effectiveProxyError ? 'is-error' : isProxyActive ? 'is-active' : ''
+                }`}
+              >
+                <span className="status-dot" />
+                <span>
+                  {isProxyLoading
+                    ? activeProxyPendingKind === 'stopping'
+                      ? 'Pausing…'
+                      : 'Starting…'
+                    : effectiveProxyError
+                      ? 'Error'
+                      : isProxyActive
+                        ? 'Active'
+                        : 'Paused'}
+                </span>
+              </span>
+            </div>
+
             <button
               type="button"
-              className="overview-activity__enable-btn"
+              className={`conn-panel__shield-btn ${isProxyActive ? 'is-secondary' : ''}`}
               disabled={isProxyLoading}
-              onClick={() => StartProxy()}
+              aria-busy={isProxyLoading}
+              onClick={() => handleProxyToggle(!isProxyActive)}
             >
-              Enable Ad Shield
+              {isProxyLoading && <Spinner size={12} />}
+              <span>
+                {isProxyLoading
+                  ? activeProxyPendingKind === 'stopping'
+                    ? 'Pausing…'
+                    : 'Enabling…'
+                  : isProxyActive
+                    ? 'Pause shield'
+                    : 'Enable shield'}
+              </span>
             </button>
           </div>
-        )}
-      </section>
 
-      <FilterCommandDialog
-        open={filterDialogOpen}
-        onClose={() => setFilterDialogOpen(false)}
-        onChanged={refreshFilterStats}
-        onOpenFullPage={() => onNavigate('filterLists')}
-      />
-      <RulesCommandDialog
-        open={rulesDialogOpen}
-        onClose={() => setRulesDialogOpen(false)}
-        onChanged={refreshRulesCount}
-        onOpenFullPage={() => onNavigate('rules')}
-      />
-      <ServerCommandDialog
-        open={serversDialogOpen}
-        onClose={() => setServersDialogOpen(false)}
-        onOpenFullPage={() => onNavigate('vpn')}
-      />
+          {effectiveProxyError && (
+            <div className="conn-panel__error" role="alert">
+              <Icon icon="error" size={14} />
+              <span>{effectiveProxyError}</span>
+            </div>
+          )}
+
+          <div className="conn-panel__activity">
+            <div className="conn-panel__activity-head">
+              <span className="conn-panel__activity-title">Request Activity</span>
+              <span className="conn-panel__activity-count">
+                <NumberFlow value={sessionBlocks} trend={1} /> blocked
+              </span>
+            </div>
+            <p className="conn-panel__activity-desc">
+              {isProxyActive
+                ? 'Live filtering active on local proxy.'
+                : 'Filtered requests appear here while Ad Shield is active.'}
+            </p>
+            <div className="conn-panel__activity-links">
+              <button type="button" className="conn-panel__link-btn" onClick={() => setActivityOpen(true)}>
+                View log
+              </button>
+              <button type="button" className="conn-panel__link-btn" onClick={() => onNavigate('filterLists')}>
+                Filter lists
+              </button>
+              <button type="button" className="conn-panel__link-btn" onClick={() => onNavigate('rules')}>
+                Rules
+              </button>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      {/* Compact / Narrow Screen Server Browser Drawer */}
+      {drawerOpen && (
+        <div
+          className="server-drawer-backdrop"
+          role="presentation"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeServerDrawer();
+          }}
+        >
+          <div className="server-drawer" role="dialog" aria-modal="true" aria-label="Select VPN server">
+            <div className="server-drawer__head">
+              <h2>Select server</h2>
+              <button
+                type="button"
+                className="server-drawer__close"
+                aria-label="Close server picker"
+                onClick={closeServerDrawer}
+              >
+                <Icon icon="cross" size={14} />
+              </button>
+            </div>
+            <div className="server-drawer__body">
+              <ServerBrowser searchInputRef={drawerSearchInputRef} onSelectServer={() => closeServerDrawer()} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Request Activity Log Dialog */}
+      <Dialog
+        isOpen={activityOpen}
+        onClose={() => setActivityOpen(false)}
+        title="Request Activity"
+        className="overview-activity-dialog"
+        style={{ width: 'min(760px, 92vw)' }}
+      >
+        <div className="overview-activity-dialog__body">
+          {isProxyActive ? (
+            <RequestLog />
+          ) : (
+            <p className="conn-panel__activity-desc">Filtered requests appear here while Ad Shield is active.</p>
+          )}
+        </div>
+      </Dialog>
     </div>
   );
 }

@@ -1,0 +1,233 @@
+.world-map {
+  position: relative;
+  flex: 1;
+  min-height: 240px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--canvas);
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.world-map__stage {
+  position: relative;
+  width: min(100cqw, calc(100cqh * 1538.434 / 568));
+  height: min(100cqh, calc(100cqw * 568 / 1538.434));
+}
+
+.world-map__svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.world-map__dot {
+  fill: rgba(255, 255, 255, 0.2);
+}
+
+#app:not(.bp6-dark) .world-map__dot {
+  fill: rgba(17, 22, 21, 0.22);
+}
+
+.world-map__controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  border: 1px solid var(--line);
+}
+
+.world-map__zoom-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  background: var(--raised);
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--fast) ease;
+}
+
+.world-map__zoom-btn:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.world-map__zoom-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.world-map__zoom-btn:focus-visible,
+.world-map__pin-hit:focus-visible,
+.world-map__callout-cycle:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.world-map__zoom-ticks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 2px;
+}
+
+.world-map__zoom-tick {
+  width: 2px;
+  height: 8px;
+  border-radius: 1px;
+  background: var(--muted);
+  opacity: 0.45;
+}
+
+.world-map__zoom-tick.is-active {
+  height: 12px;
+  background: var(--accent);
+  opacity: 1;
+}
+
+.world-map__pin {
+  cursor: pointer;
+}
+
+.world-map__pin-core {
+  fill: var(--secondary);
+  stroke: var(--canvas);
+  stroke-width: 2;
+  opacity: 0.92;
+  transition: fill var(--fast) ease;
+}
+
+.world-map__pin-avail-halo {
+  fill: color-mix(in srgb, var(--secondary) 16%, transparent);
+}
+
+.world-map__pin.is-selected .world-map__pin-core,
+.world-map__pin.is-active .world-map__pin-core {
+  fill: var(--accent);
+  opacity: 1;
+}
+
+.world-map__pin-halo {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.world-map__pin-ring {
+  fill: color-mix(in srgb, var(--accent) 18%, transparent);
+  stroke: var(--accent-cyan);
+  stroke-width: 2.5;
+}
+
+.world-map__a11y-pins {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.world-map__pin-hit {
+  position: absolute;
+  width: 22px;
+  height: 22px;
+  transform: translate(-50%, -50%);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.world-map__callout {
+  position: absolute;
+  z-index: 3;
+  transform: translate(-50%, calc(-100% - 14px));
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(260px, calc(100% - 24px));
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+  pointer-events: auto;
+}
+
+.world-map__callout.is-below {
+  transform: translate(-50%, 16px);
+}
+
+.world-map__callout-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.world-map__callout-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world-map__callout-sub {
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.world-map__callout-cycle {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--raised);
+  color: var(--secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.world-map__hover-tip {
+  position: absolute;
+  z-index: 4;
+  transform: translate(-50%, calc(-100% - 14px));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(260px, calc(100% - 24px));
+  padding: 7px 11px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--surface) 96%, transparent);
+  border: 1px solid var(--line);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  pointer-events: none;
+}
+
+.world-map__hover-tip.is-below {
+  transform: translate(-50%, 16px);
+}
+
+.world-map__callout-cycle:hover {
+  color: var(--ink);
+  background: var(--hover);
+}

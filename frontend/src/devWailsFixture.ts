@@ -114,6 +114,60 @@ export function installDevWailsFixture(): void {
       computedScore: 54,
       openVpnConfigBase64: '',
     },
+    {
+      hostName: 'vpn-ro-bucharest-02',
+      ip: '45.14.71.11',
+      score: 890000,
+      ping: 64,
+      speed: 71_000_000,
+      countryLong: 'Romania',
+      countryShort: 'RO',
+      numVpnSessions: 22,
+      uptime: 259_200_000,
+      totalUsers: 880,
+      totalTraffic: 6_100_000_000,
+      logType: '2weeks',
+      operator: 'Bucharest Relay',
+      message: '',
+      computedScore: 89,
+      openVpnConfigBase64: '',
+    },
+    {
+      hostName: 'vpn-in-mumbai-01',
+      ip: '103.21.244.14',
+      score: 820000,
+      ping: 58,
+      speed: 65_000_000,
+      countryLong: 'India',
+      countryShort: 'IN',
+      numVpnSessions: 18,
+      uptime: 190_000_000,
+      totalUsers: 720,
+      totalTraffic: 5_400_000_000,
+      logType: '2weeks',
+      operator: 'Mumbai Community Node',
+      message: '',
+      computedScore: 82,
+      openVpnConfigBase64: '',
+    },
+    {
+      hostName: 'vpn-nl-amsterdam-03',
+      ip: '185.220.101.7',
+      score: 860000,
+      ping: 49,
+      speed: 92_000_000,
+      countryLong: 'Netherlands',
+      countryShort: 'NL',
+      numVpnSessions: 27,
+      uptime: 310_000_000,
+      totalUsers: 980,
+      totalTraffic: 7_300_000_000,
+      logType: '2weeks',
+      operator: 'Amsterdam Research',
+      message: '',
+      computedScore: 86,
+      openVpnConfigBase64: '',
+    },
   ];
 
   const listeners = new Map<string, Set<(data: unknown) => void>>();
@@ -218,15 +272,87 @@ export function installDevWailsFixture(): void {
           { engine: 'openvpn', ready: true, message: 'Ready' },
           { engine: 'softether', ready: false, message: 'Bundled runtime or Windows provisioning is not ready' },
         ],
-        VPNGetCountries: async () => ['DE', 'JP', 'US'],
+        VPNGetCountries: async () => ['DE', 'IN', 'JP', 'NL', 'RO', 'US'],
         VPNGetServers: async (country: string) =>
           country ? sampleServers.filter((s) => s.countryShort === country) : sampleServers,
         VPNRefreshServers: async () => {},
         VPNGetDNSResolver: async () => '1.1.1.1',
         VPNSetDNSResolver: async () => {},
-        VPNConnectBest: async () => {},
-        VPNConnectToServer: async () => {},
-        VPNDisconnect: async () => {},
+        VPNConnectBest: async (country: string, engine: string) => {
+          const target =
+            (country ? sampleServers.find((s) => s.countryShort === country) : sampleServers[0]) ?? sampleServers[0];
+          emitEvent('vpn:statusChanged', {
+            serverHostName: target.hostName,
+            serverIP: target.ip,
+            countryLong: target.countryLong,
+            countryShort: target.countryShort,
+            engine: engine || 'openvpn',
+            status: { state: 'connecting', message: '' },
+            killSwitchOn: false,
+            dnsProtectionOn: true,
+          });
+          window.setTimeout(() => {
+            emitEvent('vpn:statusChanged', {
+              serverHostName: target.hostName,
+              serverIP: target.ip,
+              countryLong: target.countryLong,
+              countryShort: target.countryShort,
+              engine: engine || 'openvpn',
+              status: { state: 'connected', message: '' },
+              killSwitchOn: false,
+              dnsProtectionOn: true,
+            });
+          }, 220);
+        },
+        VPNConnectToServer: async (ip: string, engine: string) => {
+          const target = sampleServers.find((s) => s.ip === ip) ?? sampleServers[0];
+          emitEvent('vpn:statusChanged', {
+            serverHostName: target.hostName,
+            serverIP: target.ip,
+            countryLong: target.countryLong,
+            countryShort: target.countryShort,
+            engine: engine || 'openvpn',
+            status: { state: 'connecting', message: '' },
+            killSwitchOn: false,
+            dnsProtectionOn: true,
+          });
+          window.setTimeout(() => {
+            emitEvent('vpn:statusChanged', {
+              serverHostName: target.hostName,
+              serverIP: target.ip,
+              countryLong: target.countryLong,
+              countryShort: target.countryShort,
+              engine: engine || 'openvpn',
+              status: { state: 'connected', message: '' },
+              killSwitchOn: false,
+              dnsProtectionOn: true,
+            });
+          }, 220);
+        },
+        VPNDisconnect: async () => {
+          emitEvent('vpn:statusChanged', {
+            serverHostName: '',
+            serverIP: '',
+            countryLong: '',
+            countryShort: '',
+            engine: 'openvpn',
+            status: { state: 'disconnecting', message: '' },
+            killSwitchOn: false,
+            dnsProtectionOn: false,
+          });
+          window.setTimeout(() => {
+            emitEvent('vpn:statusChanged', {
+              serverHostName: '',
+              serverIP: '',
+              countryLong: '',
+              countryShort: '',
+              engine: 'openvpn',
+              status: { state: 'disconnected', message: '' },
+              killSwitchOn: false,
+              dnsProtectionOn: false,
+            });
+          }, 180);
+        },
         VPNProvisionSoftEther: async () => ({}),
         VPNInstallEngine: async () => {},
       },

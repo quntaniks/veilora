@@ -55,6 +55,7 @@ type App struct {
 	whitelistSrv    *whitelistserver.Server
 	assetSrv        *asset.Server
 	vpnManager      *vpn.Manager
+	pingProber      *vpn.PingProber
 }
 
 // NewApp initializes the app.
@@ -90,6 +91,7 @@ func NewApp(name string, appConfig *config.Config, startOnDomReady bool) (*App, 
 		startOnDomReady:    startOnDomReady,
 		systemProxyManager: systemProxyManager,
 		filterListStore:    filterListStore,
+		pingProber:         vpn.NewPingProber(),
 	}
 
 	app.vpnManager = vpn.NewManager(func(info vpn.ConnectionInfo) {
@@ -133,6 +135,15 @@ func (a *App) commonStartup(ctx context.Context) {
 	a.systrayMgr = systrayMgr
 	a.frontendEvents = newFrontendEvents(ctx)
 	a.config.RunMigrations()
+
+	go vpn.NewTrafficMonitor().Run(ctx, func() (bool, vpn.EngineType) {
+		info := a.vpnManager.GetConnectionInfo()
+		return info.Status.State == vpn.StateConnected, info.Engine
+	}, func(stats vpn.TrafficStats) {
+		if a.frontendEvents != nil {
+			a.frontendEvents.OnVPNTraffic(stats)
+		}
+	})
 	a.systrayMgr.Init(ctx)
 
 	su, err := selfupdate.NewSelfUpdater(a.config, a.frontendEvents)

@@ -1,5 +1,5 @@
 import { Button, InputGroup, ProgressBar, Icon, Collapse } from '@blueprintjs/core';
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 
 import { AppToaster } from '@/common/toaster';
 import { FluidCopyButton } from '@/components/FluidCopyButton';
@@ -9,22 +9,15 @@ import { SessionTimer } from '@/components/SessionTimer';
 import { StatusText } from '@/components/StatusText';
 import { useVPNState } from '@/context/VPNStateContext';
 import {
-  VPNConnectBest,
-  VPNConnectToServer,
-  VPNDisconnect,
   VPNAvailableEngines,
   VPNEngineAvailability,
   VPNProvisionSoftEther,
   VPNGetDNSResolver,
   VPNSetDNSResolver,
-  VPNGetCountries,
-  VPNGetServers,
-  VPNRefreshServers,
 } from 'wails/go/app/App';
 import { EventsOn } from 'wails/runtime/runtime';
 
 import { ServerList } from './ServerList';
-import type { VPNServer } from './ServerList';
 
 import './index.css';
 
@@ -50,8 +43,33 @@ function stateLabel(state: string): string {
 }
 
 export function VPN() {
-  const { vpnInfo, vpnState, engine, setEngine, isConnected, isTransitioning, setPendingAction, connectedSeconds } =
-    useVPNState();
+  const {
+    vpnInfo,
+    vpnState,
+    engine,
+    setEngine,
+    isConnected,
+    isTransitioning,
+    connectedSeconds,
+    servers,
+    serversLoading,
+    serversError,
+    countries,
+    countryFilter: country,
+    setCountryFilter: setCountry,
+    selectedServer,
+    setSelectedServer,
+    autoSelect,
+    setAutoSelect,
+    dnsProtect,
+    setDnsProtect,
+    favorites,
+    toggleFavorite,
+    vpnError,
+    loadServers,
+    connectVPN,
+    disconnectVPN,
+  } = useVPNState();
 
   const [availableEngines, setAvailableEngines] = useState<EngineType[]>([]);
   const [engineStatuses, setEngineStatuses] = useState<Record<EngineType, string>>({
@@ -60,16 +78,6 @@ export function VPN() {
   });
   const [enginesLoading, setEnginesLoading] = useState(true);
 
-  const [country, setCountry] = useState('');
-  const [countries, setCountries] = useState<string[]>([]);
-  const [autoSelect, setAutoSelect] = useState(true);
-  const [selectedServer, setSelectedServer] = useState<VPNServer | null>(null);
-  const [servers, setServers] = useState<VPNServer[]>([]);
-  const [serversLoading, setServersLoading] = useState(false);
-  const [serversError, setServersError] = useState(false);
-  const serverRequestId = useRef(0);
-
-  const [dnsProtect, setDnsProtect] = useState(true);
   const [dnsResolver, setDnsResolver] = useState('1.1.1.1');
   const [editingDns, setEditingDns] = useState(false);
   const [dnsDraft, setDnsDraft] = useState('');
@@ -133,77 +141,26 @@ export function VPN() {
     return cancel;
   }, [loadEngines]);
 
-  const loadCountries = useCallback(async () => {
-    try {
-      const list = await VPNGetCountries();
-      setCountries(list ?? []);
-    } catch {
-      setCountries([]);
-    }
-  }, []);
-
-  const loadServers = useCallback(async (c: string, refresh = false) => {
-    const reqId = ++serverRequestId.current;
-    setServersLoading(true);
-    setServersError(false);
-    try {
-      if (refresh) {
-        await VPNRefreshServers();
-      }
-      const list = await VPNGetServers(c, false);
-      if (reqId === serverRequestId.current) {
-        setServers(list ?? []);
-      }
-    } catch {
-      if (reqId === serverRequestId.current) {
-        setServersError(true);
-      }
-    } finally {
-      if (reqId === serverRequestId.current) {
-        setServersLoading(false);
-      }
-    }
-  }, []);
-
   useEffect(() => {
     loadEngines();
-    loadCountries();
     VPNGetDNSResolver().then((val) => {
       if (val) setDnsResolver(val);
     });
-  }, [loadEngines, loadCountries]);
-
-  useEffect(() => {
-    loadServers(country);
-  }, [country, loadServers]);
+  }, [loadEngines]);
 
   const handleConnect = async () => {
-    setPendingAction('connecting');
     try {
-      if (autoSelect || !selectedServer) {
-        await VPNConnectBest(country, engine, false, dnsProtect);
-      } else {
-        await VPNConnectToServer(selectedServer.ip, engine, false, dnsProtect);
-      }
-    } catch (err: unknown) {
-      setPendingAction(null);
-      AppToaster.show({
-        message: err instanceof Error ? err.message : String(err),
-        intent: 'danger',
-      });
+      await connectVPN();
+    } catch {
+      // Inline vpnError in VPNStateContext displays the failure cleanly
     }
   };
 
   const handleDisconnect = async () => {
-    setPendingAction('disconnecting');
     try {
-      await VPNDisconnect();
-    } catch (err: unknown) {
-      setPendingAction(null);
-      AppToaster.show({
-        message: err instanceof Error ? err.message : String(err),
-        intent: 'danger',
-      });
+      await disconnectVPN();
+    } catch {
+      // Inline vpnError in VPNStateContext displays the failure cleanly
     }
   };
 
@@ -344,22 +301,32 @@ export function VPN() {
       )}
 
       {/* 3. Server Browser & Table */}
+      {vpnError && !isConnected && !isTransitioning && (
+        <div className="conn-panel__error" role="alert">
+          <Icon icon="error" size={14} />
+          <span>{vpnError}</span>
+        </div>
+      )}
       <ServerList
         servers={servers}
         loading={serversLoading}
-        loadError={serversError}
+        loadError={Boolean(serversError)}
         onRefresh={() => loadServers(country, true)}
         selectedHost={autoSelect ? '' : (selectedServer?.hostName ?? '')}
+        activeHost={isConnected ? vpnInfo.serverHostName : ''}
+        favorites={favorites}
+        onToggleFavorite={toggleFavorite}
         onSelect={(s) => {
           setAutoSelect(false);
           setSelectedServer(s);
         }}
-        disabled={isTransitioning || isConnected}
+        disabled={isTransitioning}
         countryFilter={country}
         onCountryFilterChange={(c) => {
           setCountry(c);
           setSelectedServer(null);
           setAutoSelect(true);
+          loadServers(c);
         }}
         countries={countries}
       />

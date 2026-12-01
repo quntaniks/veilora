@@ -1,6 +1,14 @@
 import { createContext, useContext, ReactNode, useState, useEffect, useCallback, useMemo, useRef } from 'react';
 
-import { VPNGetStatus } from 'wails/go/app/App';
+import {
+  VPNConnectBest,
+  VPNConnectToServer,
+  VPNDisconnect,
+  VPNGetCountries,
+  VPNGetServers,
+  VPNGetStatus,
+  VPNRefreshServers,
+} from 'wails/go/app/App';
 import { vpn } from 'wails/go/models';
 import { EventsOn } from 'wails/runtime/runtime';
 
@@ -32,6 +40,27 @@ export interface VPNConnectionInfo {
   dnsProtectionOn: boolean;
 }
 
+export interface VPNServer {
+  hostName: string;
+  ip: string;
+  score: number;
+  ping: number;
+  speed: number;
+  countryLong: string;
+  countryShort: string;
+  numVpnSessions: number;
+  uptime: number;
+  totalUsers: number;
+  totalTraffic: number;
+  logType: string;
+  operator: string;
+  message: string;
+  computedScore: number;
+  openVpnConfigBase64: string;
+}
+
+const FAVORITES_STORAGE_KEY = 'veilora_vpn_favorites';
+
 const defaultInfo: VPNConnectionInfo = {
   serverHostName: '',
   serverIP: '',
@@ -43,6 +72,13 @@ const defaultInfo: VPNConnectionInfo = {
   dnsProtectionOn: false,
 };
 
+export interface TrafficPoint {
+  uploadBps: number;
+  downloadBps: number;
+}
+
+const TRAFFIC_HISTORY_LIMIT = 30;
+
 interface VPNStateContextType {
   vpnInfo: VPNConnectionInfo;
   vpnState: VPNState;
@@ -53,7 +89,32 @@ interface VPNStateContextType {
   pendingAction: PendingVPNAction;
   setPendingAction: (action: PendingVPNAction) => void;
   connectedSeconds: number;
+  uploadBps: number;
+  downloadBps: number;
+  trafficHistory: TrafficPoint[];
   refreshStatus: () => void;
+
+  // Shared server browser & selection state
+  servers: VPNServer[];
+  serversLoading: boolean;
+  serversError: string | null;
+  countries: string[];
+  countryFilter: string;
+  setCountryFilter: (country: string) => void;
+  selectedServer: VPNServer | null;
+  setSelectedServer: (server: VPNServer | null) => void;
+  autoSelect: boolean;
+  setAutoSelect: (auto: boolean) => void;
+  dnsProtect: boolean;
+  setDnsProtect: (protect: boolean) => void;
+  favorites: string[];
+  toggleFavorite: (hostName: string) => void;
+  isFavorite: (hostName: string) => boolean;
+  vpnError: string | null;
+  clearVpnError: () => void;
+  loadServers: (countryOverride?: string, refresh?: boolean) => Promise<void>;
+  connectVPN: (serverOverride?: VPNServer | null) => Promise<void>;
+  disconnectVPN: () => Promise<void>;
 }
 
 const VPNStateContext = createContext<VPNStateContextType | undefined>(undefined);
@@ -73,12 +134,62 @@ function normalizeInfo(info: vpn.ConnectionInfo): VPNConnectionInfo {
   return { ...info, status: { state: knownState, message: info.status?.message ?? '' } };
 }
 
+function loadSavedFavorites(): string[] {
+  try {
+    const raw = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
 export function VPNStateProvider({ children }: { children: ReactNode }) {
   const [vpnInfo, setVpnInfo] = useState<VPNConnectionInfo>(defaultInfo);
   const [engine, setEngine] = useState<VPNEngine>('openvpn');
   const [pendingAction, setPendingAction] = useState<PendingVPNAction>(null);
   const [connectedSeconds, setConnectedSeconds] = useState(0);
+  const [traffic, setTraffic] = useState<TrafficPoint>({ uploadBps: 0, downloadBps: 0 });
+  const [trafficHistory, setTrafficHistory] = useState<TrafficPoint[]>([]);
   const connectedSinceRef = useRef<number | null>(null);
+
+  const [servers, setServers] = useState<VPNServer[]>([]);
+  const [serversLoading, setServersLoading] = useState(false);
+  const [serversError, setServersError] = useState<string | null>(null);
+  const [countries, setCountries] = useState<string[]>([]);
+  const [countryFilter, setCountryFilter] = useState('');
+  const [selectedServer, setSelectedServerState] = useState<VPNServer | null>(null);
+  const [autoSelect, setAutoSelect] = useState(true);
+  const [dnsProtect, setDnsProtect] = useState(true);
+  const [favorites, setFavorites] = useState<string[]>(loadSavedFavorites);
+  const [vpnError, setVpnError] = useState<string | null>(null);
+  const serverRequestId = useRef(0);
+
+  const setSelectedServer = useCallback((server: VPNServer | null) => {
+    setSelectedServerState(server);
+    if (server) {
+      setAutoSelect(false);
+    }
+  }, []);
+
+  const toggleFavorite = useCallback((hostName: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(hostName) ? prev.filter((id) => id !== hostName) : [...prev, hostName];
+      try {
+        window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
+  const isFavorite = useCallback((hostName: string) => favorites.includes(hostName), [favorites]);
+
+  const clearVpnError = useCallback(() => {
+    setVpnError(null);
+  }, []);
 
   const refreshStatus = useCallback(() => {
     VPNGetStatus()
@@ -88,16 +199,90 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
+  const loadCountries = useCallback(async () => {
+    try {
+      const list = await VPNGetCountries();
+      setCountries(list ?? []);
+    } catch {
+      setCountries([]);
+    }
+  }, []);
+
+  const loadServers = useCallback(async (countryOverride?: string, refresh = false) => {
+    const reqId = ++serverRequestId.current;
+    const targetCountry = countryOverride !== undefined ? countryOverride : '';
+    setServersLoading(true);
+    setServersError(null);
+    try {
+      if (refresh) {
+        await VPNRefreshServers();
+      }
+      const list = await VPNGetServers(targetCountry, false);
+      if (reqId === serverRequestId.current) {
+        setServers(list ?? []);
+      }
+    } catch (err: unknown) {
+      if (reqId === serverRequestId.current) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setServersError(msg || 'Failed to load servers.');
+      }
+    } finally {
+      if (reqId === serverRequestId.current) {
+        setServersLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     refreshStatus();
+    loadCountries();
+    loadServers('');
     const cancel = EventsOn('vpn:statusChanged', (info: vpn.ConnectionInfo) => {
       if (info) {
-        setVpnInfo(normalizeInfo(info));
+        const normalized = normalizeInfo(info);
+        setVpnInfo(normalized);
         setPendingAction(null);
+        if (normalized.status.state === 'error') {
+          setVpnError(normalized.status.message || 'VPN connection failed.');
+          setTraffic({ uploadBps: 0, downloadBps: 0 });
+          setTrafficHistory([]);
+        } else if (normalized.status.state === 'disconnected') {
+          setTraffic({ uploadBps: 0, downloadBps: 0 });
+          setTrafficHistory([]);
+        } else if (normalized.status.state === 'connected' || normalized.status.state === 'connecting') {
+          setVpnError(null);
+        }
       }
     });
-    return cancel;
-  }, [refreshStatus]);
+    const cancelTraffic = EventsOn('vpn:traffic', (sample: TrafficPoint) => {
+      if (!sample) return;
+      const point: TrafficPoint = {
+        uploadBps: Number(sample.uploadBps) || 0,
+        downloadBps: Number(sample.downloadBps) || 0,
+      };
+      setTraffic(point);
+      setTrafficHistory((prev) => [...prev.slice(-(TRAFFIC_HISTORY_LIMIT - 1)), point]);
+    });
+    const cancelPings = EventsOn('vpn:pings', (pings: Record<string, number>) => {
+      if (!pings || typeof pings !== 'object') return;
+      setServers((prev) =>
+        prev.map((srv) => {
+          const measured = pings[srv.hostName];
+          return typeof measured === 'number' && measured > 0 ? { ...srv, ping: measured } : srv;
+        }),
+      );
+      setSelectedServerState((prev) => {
+        if (!prev) return prev;
+        const measured = pings[prev.hostName];
+        return typeof measured === 'number' && measured > 0 ? { ...prev, ping: measured } : prev;
+      });
+    });
+    return () => {
+      cancel();
+      cancelTraffic();
+      cancelPings();
+    };
+  }, [refreshStatus, loadCountries, loadServers]);
 
   const rawVpnState = vpnInfo.status?.state ?? 'disconnected';
   const vpnState: VPNState =
@@ -111,6 +296,42 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
     rawVpnState === 'connecting' ||
     rawVpnState === 'reconnecting' ||
     rawVpnState === 'disconnecting';
+
+  const connectVPN = useCallback(
+    async (serverOverride?: VPNServer | null) => {
+      if (isTransitioning) return;
+      setVpnError(null);
+      setPendingAction('connecting');
+      const target = serverOverride !== undefined ? serverOverride : autoSelect ? null : selectedServer;
+      try {
+        if (!target) {
+          await VPNConnectBest(countryFilter, engine, false, dnsProtect);
+        } else {
+          await VPNConnectToServer(target.hostName, engine, false, dnsProtect);
+        }
+      } catch (err: unknown) {
+        setPendingAction(null);
+        const msg = err instanceof Error ? err.message : String(err);
+        setVpnError(msg || 'VPN connection failed.');
+        throw err;
+      }
+    },
+    [isTransitioning, autoSelect, selectedServer, countryFilter, engine, dnsProtect],
+  );
+
+  const disconnectVPN = useCallback(async () => {
+    if (pendingAction === 'disconnecting' || rawVpnState === 'disconnecting') return;
+    setVpnError(null);
+    setPendingAction('disconnecting');
+    try {
+      await VPNDisconnect();
+    } catch (err: unknown) {
+      setPendingAction(null);
+      const msg = err instanceof Error ? err.message : String(err);
+      setVpnError(msg || 'VPN disconnect failed.');
+      throw err;
+    }
+  }, [pendingAction, rawVpnState]);
 
   useEffect(() => {
     if (rawVpnState !== 'connected') {
@@ -141,9 +362,60 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       pendingAction,
       setPendingAction,
       connectedSeconds: isConnected ? connectedSeconds : 0,
+      uploadBps: isConnected ? traffic.uploadBps : 0,
+      downloadBps: isConnected ? traffic.downloadBps : 0,
+      trafficHistory: isConnected ? trafficHistory : [],
       refreshStatus,
+      servers,
+      serversLoading,
+      serversError,
+      countries,
+      countryFilter,
+      setCountryFilter,
+      selectedServer,
+      setSelectedServer,
+      autoSelect,
+      setAutoSelect,
+      dnsProtect,
+      setDnsProtect,
+      favorites,
+      toggleFavorite,
+      isFavorite,
+      vpnError,
+      clearVpnError,
+      loadServers,
+      connectVPN,
+      disconnectVPN,
     }),
-    [vpnInfo, vpnState, engine, isConnected, isTransitioning, pendingAction, connectedSeconds, refreshStatus],
+    [
+      vpnInfo,
+      vpnState,
+      engine,
+      isConnected,
+      isTransitioning,
+      pendingAction,
+      connectedSeconds,
+      traffic,
+      trafficHistory,
+      refreshStatus,
+      servers,
+      serversLoading,
+      serversError,
+      countries,
+      countryFilter,
+      selectedServer,
+      setSelectedServer,
+      autoSelect,
+      dnsProtect,
+      favorites,
+      toggleFavorite,
+      isFavorite,
+      vpnError,
+      clearVpnError,
+      loadServers,
+      connectVPN,
+      disconnectVPN,
+    ],
   );
 
   return <VPNStateContext.Provider value={value}>{children}</VPNStateContext.Provider>;
@@ -162,7 +434,30 @@ export function useVPNState() {
       pendingAction: null as PendingVPNAction,
       setPendingAction: () => {},
       connectedSeconds: 0,
+      uploadBps: 0,
+      downloadBps: 0,
+      trafficHistory: [] as TrafficPoint[],
       refreshStatus: () => {},
+      servers: [] as VPNServer[],
+      serversLoading: false,
+      serversError: null as string | null,
+      countries: [] as string[],
+      countryFilter: '',
+      setCountryFilter: () => {},
+      selectedServer: null as VPNServer | null,
+      setSelectedServer: () => {},
+      autoSelect: true,
+      setAutoSelect: () => {},
+      dnsProtect: true,
+      setDnsProtect: () => {},
+      favorites: [] as string[],
+      toggleFavorite: () => {},
+      isFavorite: () => false,
+      vpnError: null as string | null,
+      clearVpnError: () => {},
+      loadServers: async () => {},
+      connectVPN: async () => {},
+      disconnectVPN: async () => {},
     };
   }
   return context;

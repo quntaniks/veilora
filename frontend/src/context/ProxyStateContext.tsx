@@ -47,6 +47,8 @@ type ProxyStateContextType = {
   proxyState: ProxyState;
   setProxyState: (state: ProxyState) => void;
   isProxyRunning: boolean;
+  proxyError: string | null;
+  clearProxyError: () => void;
   logs: FilterAction[];
   isLogsPaused: boolean;
   setIsLogsPaused: (paused: boolean) => void;
@@ -59,11 +61,16 @@ const ProxyStateContext = createContext<ProxyStateContextType | undefined>(undef
 export function ProxyStateProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [proxyState, setProxyState] = useState<ProxyState>('off');
+  const [proxyError, setProxyError] = useState<string | null>(null);
   const [logs, setLogs] = useState<FilterAction[]>([]);
   const [isLogsPaused, setIsLogsPaused] = useState(false);
   const [sessionBlocks, setSessionBlocks] = useState(0);
 
   const isProxyRunning = proxyState === 'on' || proxyState === 'loading';
+
+  const clearProxyError = useCallback(() => {
+    setProxyError(null);
+  }, []);
 
   const clearLogs = useCallback(() => {
     setLogs([]);
@@ -74,26 +81,23 @@ export function ProxyStateProvider({ children }: { children: ReactNode }) {
       switch (action?.kind) {
         case 'starting':
         case 'stopping':
+          setProxyError(null);
           setProxyState('loading');
           break;
         case 'started':
+          setProxyError(null);
           setProxyState('on');
           break;
         case 'stopped':
+          setProxyError(null);
           setProxyState('off');
           break;
         case 'startError':
-          AppToaster.show({
-            message: t('startStopButton.startError', { error: action.error }),
-            intent: 'danger',
-          });
+          setProxyError(action.error || t('startStopButton.startError', { error: 'Unknown error' }));
           setProxyState('on');
           break;
         case 'stopError':
-          AppToaster.show({
-            message: t('startStopButton.stopError', { error: action.error }),
-            intent: 'danger',
-          });
+          setProxyError(action.error || t('startStopButton.stopError', { error: 'Unknown error' }));
           setProxyState('off');
           break;
         case 'unsupportedDE':
@@ -136,13 +140,15 @@ export function ProxyStateProvider({ children }: { children: ReactNode }) {
       proxyState,
       setProxyState,
       isProxyRunning,
+      proxyError,
+      clearProxyError,
       logs,
       isLogsPaused,
       setIsLogsPaused,
       clearLogs,
       sessionBlocks,
     }),
-    [proxyState, isProxyRunning, logs, isLogsPaused, clearLogs, sessionBlocks],
+    [proxyState, isProxyRunning, proxyError, clearProxyError, logs, isLogsPaused, clearLogs, sessionBlocks],
   );
 
   return <ProxyStateContext.Provider value={contextValue}>{children}</ProxyStateContext.Provider>;
@@ -155,6 +161,8 @@ export function useProxyState() {
       proxyState: 'off' as ProxyState,
       setProxyState: () => {},
       isProxyRunning: false,
+      proxyError: null as string | null,
+      clearProxyError: () => {},
       logs: [] as FilterAction[],
       isLogsPaused: false,
       setIsLogsPaused: () => {},

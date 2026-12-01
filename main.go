@@ -22,8 +22,8 @@ import (
 )
 
 const (
-	windowWidth  = 980
-	windowHeight = 760
+	windowWidth  = 1240
+	windowHeight = 720
 )
 
 //go:embed all:frontend/dist

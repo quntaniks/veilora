@@ -22,6 +22,12 @@ func (a *App) VPNGetServers(country string, autoRank bool) ([]vpngate.Server, er
 		log.Printf("vpn: get servers: %v", err)
 		return nil, err
 	}
+	if a.ctx != nil && a.pingProber != nil && a.frontendEvents != nil && len(servers) > 0 {
+		snapshot := append([]vpngate.Server(nil), servers...)
+		go a.pingProber.ProbeBatch(a.ctx, snapshot, func(batch map[string]int) {
+			a.frontendEvents.OnVPNPings(batch)
+		})
+	}
 	return servers, nil
 }
 

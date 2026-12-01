@@ -95,6 +95,7 @@ export function FilterLists() {
                 type="button"
                 role="tab"
                 aria-selected={isActive}
+                aria-label={`${cat.label}, ${count} of ${total} enabled`}
                 className={`filter-category-btn ${isActive ? 'is-active' : ''}`}
                 onClick={() => {
                   if (isSearching) setSearchQuery('');
@@ -262,7 +263,7 @@ export function FilterListCompactRow({
           <FluidSwitch
             checked={switchChecked}
             disabled={switchLoading || isProxyRunning}
-            aria-label={filterList.name}
+            aria-label={`${switchChecked ? 'Disable' : 'Enable'} ${title}`}
             onChange={async (checked) => {
               setSwitchLoading(true);
               const initial = switchChecked;

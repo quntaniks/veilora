@@ -6,6 +6,7 @@
   gap: 14px;
   flex: 1;
   min-height: 0;
+  width: 100%;
 }
 
 /* Category & Action Toolbar */
@@ -21,12 +22,13 @@
 .filter-lists-categories {
   display: flex;
   align-items: center;
-  height: var(--control-height, 32px);
+  flex-wrap: wrap;
+  min-height: var(--control-height, 32px);
   gap: 2px;
   background: var(--raised);
   padding: 3px;
   border-radius: var(--radius-md, 6px);
-  border: 0;
+  border: 1px solid var(--line);
 }
 
 .filter-category-btn {
@@ -66,12 +68,15 @@
 .filter-lists-toolbar__actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .filter-lists-search {
   position: relative;
-  width: 200px;
+  flex: 1 1 200px;
+  min-width: 150px;
+  max-width: 280px;
 }
 
 .filter-lists-search input {
@@ -142,17 +147,14 @@
 /* Filter List Card Container */
 .filter-lists-container {
   background: var(--surface);
-  border: 0;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.05),
-    0 0 0 1px color-mix(in srgb, var(--line) 35%, transparent);
   padding: 4px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  flex: 1;
-  min-height: 0;
+  flex: 1 1 auto;
+  min-height: 160px;
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
@@ -164,7 +166,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px;
-  border-bottom: 0;
+  border-bottom: 1px solid var(--line);
   border-radius: var(--radius-md, 6px);
   gap: 12px;
   transition: background var(--fast) ease;
@@ -239,8 +241,8 @@
 }
 
 .filter-row__name {
-  font-size: 13px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--ink);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -248,8 +250,8 @@
 }
 
 .filter-row__url {
-  font-size: 11px;
-  color: var(--muted);
+  font-size: 12px;
+  color: var(--secondary);
   font-family: var(--font-mono);
   overflow: hidden;
   text-overflow: ellipsis;

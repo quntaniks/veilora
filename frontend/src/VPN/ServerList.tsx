@@ -32,6 +32,9 @@ interface ServerListProps {
   loadError: boolean;
   onRefresh: () => void;
   selectedHost: string;
+  activeHost?: string;
+  favorites?: string[];
+  onToggleFavorite?: (hostName: string) => void;
   onSelect: (server: VPNServer) => void;
   disabled: boolean;
   countryFilter: string;
@@ -78,6 +81,9 @@ export function ServerList({
   loadError,
   onRefresh,
   selectedHost,
+  activeHost = '',
+  favorites = [],
+  onToggleFavorite,
   onSelect,
   disabled,
   countryFilter,
@@ -86,12 +92,15 @@ export function ServerList({
 }: ServerListProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>('score');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
 
-  const [prevFiltersKey, setPrevFiltersKey] = useState(() => `${countryFilter}-${query}-${sortBy}-${pageSize}`);
-  const currentFiltersKey = `${countryFilter}-${query}-${sortBy}-${pageSize}`;
+  const [prevFiltersKey, setPrevFiltersKey] = useState(
+    () => `${countryFilter}-${query}-${favoritesOnly}-${sortBy}-${pageSize}`,
+  );
+  const currentFiltersKey = `${countryFilter}-${query}-${favoritesOnly}-${sortBy}-${pageSize}`;
   if (currentFiltersKey !== prevFiltersKey) {
     setPrevFiltersKey(currentFiltersKey);
     setPage(1);
@@ -115,6 +124,9 @@ export function ServerList({
 
   const visibleServers = useMemo(() => {
     let list = servers;
+    if (favoritesOnly) {
+      list = list.filter((s) => favorites.includes(s.hostName));
+    }
     if (countryFilter) {
       list = list.filter((s) => s.countryShort?.toUpperCase() === countryFilter.toUpperCase());
     }
@@ -129,7 +141,7 @@ export function ServerList({
       return [...list].sort((a, b) => b.speed - a.speed);
     }
     return list;
-  }, [servers, countryFilter, query, sortBy]);
+  }, [servers, favoritesOnly, favorites, countryFilter, query, sortBy]);
 
   const totalPages = Math.max(1, Math.ceil(visibleServers.length / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -199,6 +211,16 @@ export function ServerList({
         />
 
         <Button
+          variant="outlined"
+          active={favoritesOnly}
+          onClick={() => setFavoritesOnly((prev) => !prev)}
+          aria-pressed={favoritesOnly}
+          title="Filter favorites"
+        >
+          ★ Favorites ({favorites.length})
+        </Button>
+
+        <Button
           icon="refresh"
           variant="outlined"
           onClick={onRefresh}
@@ -212,7 +234,7 @@ export function ServerList({
             'Loading…'
           ) : (
             <>
-              <NumberFlow value={visibleServers.length} /> relays
+              <NumberFlow value={visibleServers.length} /> {visibleServers.length === 1 ? 'relay' : 'relays'}
             </>
           )}
         </span>
@@ -221,11 +243,10 @@ export function ServerList({
       {/* Aligned Server Table */}
       <div className="vpn-table-container">
         <div className="vpn-table-header" role="row">
-          <span className="vpn-th vpn-th--country">Country</span>
-          <span className="vpn-th vpn-th--name">Relay Host</span>
+          <span className="vpn-th vpn-th--server">Server</span>
           <span className="vpn-th vpn-th--ip">IP Address</span>
           <span className="vpn-th vpn-th--ping">Ping</span>
-          <span className="vpn-th vpn-th--speed">Speed</span>
+          <span className="vpn-th vpn-th--speed">Reported speed</span>
           <span className="vpn-th vpn-th--sessions">Sessions</span>
           <span className="vpn-th vpn-th--uptime">Uptime</span>
         </div>
@@ -252,6 +273,8 @@ export function ServerList({
           ) : (
             pagedServers.map((s) => {
               const isSelected = selectedHost === s.hostName;
+              const isActive = Boolean(activeHost && activeHost === s.hostName);
+              const starred = favorites.includes(s.hostName);
               const detailsTitle = [
                 `${s.hostName} (${s.ip})`,
                 s.operator ? `Operator: ${s.operator}` : '',
@@ -260,49 +283,66 @@ export function ServerList({
                 .filter(Boolean)
                 .join(' · ');
               return (
-                <button
-                  type="button"
+                <div
                   key={s.hostName}
-                  disabled={disabled}
-                  aria-pressed={isSelected}
-                  className={`vpn-tr ${isSelected ? 'vpn-tr--selected' : ''}`}
-                  onClick={() => !disabled && onSelect(s)}
-                  title={detailsTitle}
+                  className={`vpn-tr ${isSelected ? 'vpn-tr--selected' : ''} ${isActive ? 'vpn-tr--active' : ''}`}
                 >
-                  <span className="vpn-td vpn-td--country">
-                    <OfficialFlag code={s.countryShort} />
-                    <span className="vpn-td__country-name">{s.countryLong || s.countryShort || '—'}</span>
-                  </span>
-
-                  <span className="vpn-td vpn-td--name">
-                    <span className="vpn-td__hostname">{s.hostName}</span>
-                  </span>
-
-                  <span
-                    className="vpn-td vpn-td--ip"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                  <button
+                    type="button"
+                    disabled={disabled}
+                    aria-pressed={isSelected}
+                    className="vpn-tr__main"
+                    onClick={() => !disabled && onSelect(s)}
+                    title={detailsTitle}
                   >
-                    <span>{s.ip}</span>
-                    <FluidCopyButton value={s.ip} label={`Copy ${s.ip}`} />
-                  </span>
+                    <span className="vpn-td vpn-td--server">
+                      <OfficialFlag code={s.countryShort} />
+                      <span className="vpn-td__server-text">
+                        <span className="vpn-td__country-line">
+                          <span className="vpn-td__country-name">{s.countryLong || s.countryShort || '—'}</span>
+                          {isActive && <span className="server-badge-connected">Connected</span>}
+                        </span>
+                        <span className="vpn-td__hostname">{s.hostName}</span>
+                      </span>
+                    </span>
 
-                  <span className={`vpn-td vpn-td--ping ${pingClass(s.ping)}`}>
-                    {s.ping > 0 ? `${s.ping} ms` : '—'}
-                  </span>
+                    <span
+                      className="vpn-td vpn-td--ip"
+                      style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                    >
+                      <span>{s.ip}</span>
+                      <FluidCopyButton value={s.ip} label={`Copy ${s.ip}`} />
+                    </span>
 
-                  <span className="vpn-td vpn-td--speed">{formatSpeed(s.speed)}</span>
+                    <span className={`vpn-td vpn-td--ping ${pingClass(s.ping)}`}>
+                      {s.ping > 0 ? `${s.ping} ms` : '—'}
+                    </span>
 
-                  <span className="vpn-td vpn-td--sessions">{s.numVpnSessions.toLocaleString()}</span>
+                    <span className="vpn-td vpn-td--speed">{formatSpeed(s.speed)}</span>
 
-                  <span className="vpn-td vpn-td--uptime">{formatUptime(s.uptime)}</span>
-                </button>
+                    <span className="vpn-td vpn-td--sessions">{s.numVpnSessions.toLocaleString()}</span>
+
+                    <span className="vpn-td vpn-td--uptime">{formatUptime(s.uptime)}</span>
+                  </button>
+                  {onToggleFavorite && (
+                    <button
+                      type="button"
+                      className={`server-row__star ${starred ? 'is-starred' : ''}`}
+                      aria-label={starred ? `Remove ${s.hostName} from favorites` : `Add ${s.hostName} to favorites`}
+                      aria-pressed={starred}
+                      onClick={() => onToggleFavorite(s.hostName)}
+                    >
+                      ★
+                    </button>
+                  )}
+                </div>
               );
             })
           )}
         </div>
       </div>
 
-      {!loading && !loadError && visibleServers.length > 0 && (
+      {!loading && !loadError && (visibleServers.length > pageSize || totalPages > 1) && (
         <div className="vpn-pagination">
           <span>
             Showing {startIdx}-{endIdx} of {visibleServers.length}

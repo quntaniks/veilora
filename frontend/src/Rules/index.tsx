@@ -17,6 +17,7 @@ export function Rules() {
   const [rules, setRules] = useState('');
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [lastSaved, setLastSaved] = useState(Date.now());
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -37,6 +38,7 @@ export function Rules() {
 
   const saveRulesDebounced = useDebouncedCallback(async (val: string) => {
     setIsSaving(true);
+    setSaveError(null);
     try {
       const cleanList = val
         .split('\n')
@@ -44,6 +46,8 @@ export function Rules() {
         .filter((f) => f.length > 0);
       await SetRules(cleanList);
       setLastSaved(Date.now());
+    } catch (err: unknown) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setIsSaving(false);
     }
@@ -80,9 +84,9 @@ export function Rules() {
           <Tag minimal round>
             {activeRulesCount} active {activeRulesCount === 1 ? 'rule' : 'rules'}
           </Tag>
-          <span className={`rules-save-state ${!isSaving && lastSaved ? 'is-saved' : ''}`}>
-            <Icon icon={isSaving ? 'refresh' : 'saved'} size={12} />
-            <span>{isSaving ? 'Saving…' : 'Saved'}</span>
+          <span className={`rules-save-state ${saveError ? 'is-error' : !isSaving && lastSaved ? 'is-saved' : ''}`}>
+            <Icon icon={saveError ? 'error' : isSaving ? 'refresh' : 'saved'} size={12} />
+            <span>{saveError ? `Save failed: ${saveError}` : isSaving ? 'Saving…' : 'Saved'}</span>
           </span>
         </div>
 
@@ -119,11 +123,7 @@ export function Rules() {
           <textarea
             ref={textareaRef}
             className="rules-textarea"
-            placeholder={
-              loading
-                ? 'Loading custom rules…'
-                : '! Add custom ad-blocking rules here (one per line)\n||example.com^\n@@||allowed-domain.com^'
-            }
+            placeholder={loading ? 'Loading custom rules…' : 'Enter one rule per line.'}
             value={rules}
             disabled={isProxyRunning || loading}
             onChange={handleTextChange}

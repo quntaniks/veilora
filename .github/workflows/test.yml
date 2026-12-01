@@ -3,8 +3,20 @@ name: Headless Tests
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/**'
   pull_request:
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - 'assets/**'
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -15,9 +27,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: true
       - uses: actions/setup-node@v4
         with:
           node-version-file: frontend/package.json
@@ -37,3 +52,27 @@ jobs:
           go build -tags "prod,bundledvpn" ./internal/...
           $env:GOOS="linux"; $env:GOARCH="arm64"; go build ./internal/...
           $env:GOOS="darwin"; $env:GOARCH="arm64"; go build ./internal/vpn
+
+  test-vpn-packaging:
+    name: VPN packaging tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_vpn_packaging.py
+
+  test-windows-upgrade:
+    name: Windows installer upgrade tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python scripts/test_windows_upgrade.py

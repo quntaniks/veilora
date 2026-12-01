@@ -71,9 +71,9 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
     try {
       const saved = window.localStorage.getItem('veilora_sidebar_open');
-      return saved === null ? true : saved === 'true';
+      return saved === null ? false : saved === 'true';
     } catch {
-      return true;
+      return false;
     }
   });
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => {
@@ -185,37 +185,13 @@ function App() {
             onResizingChange={setIsResizingSidebar}
           />
 
-          <main className="content" id="main-content">
-            <div className="content__topbar">
-              <button
-                type="button"
-                className="sidebar-trigger"
-                aria-label={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
-                aria-expanded={sidebarOpen}
-                aria-controls="app-sidebar"
-                title={`${sidebarOpen ? 'Hide sidebar' : 'Show sidebar'} ([)`}
-                onClick={() => handleSidebarOpenChange(!sidebarOpen)}
-              >
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <rect x="3" y="3" width="18" height="18" rx="3" />
-                  <path d="M9 3v18" />
-                </svg>
-              </button>
-            </div>
-            <header className="page-heading">
-              <h1>{activeTab === 'home' ? t('ui.overview') : t(`app.tabs.${activeTab}`)}</h1>
-              <p>{t(`ui.descriptions.${activeTab}`)}</p>
-            </header>
+          <main className={`content ${activeTab === 'home' ? 'is-overview' : ''}`} id="main-content">
+            {activeTab !== 'home' && (
+              <header className="page-heading">
+                <h1>{t(`app.tabs.${activeTab}`)}</h1>
+                <p>{t(`ui.descriptions.${activeTab}`)}</p>
+              </header>
+            )}
             <div className="content__body">
               {activeTab === 'home' && <Overview onNavigate={setActiveTab} />}
               {activeTab === 'filterLists' && <FilterLists />}

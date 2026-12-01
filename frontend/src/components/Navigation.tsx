@@ -1,23 +1,79 @@
-import { Icon, type IconName } from '@blueprintjs/core';
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 export type AppTab = 'home' | 'vpn' | 'filterLists' | 'rules' | 'settings';
 
 export const SIDEBAR_MIN_WIDTH = 160;
 export const SIDEBAR_MAX_WIDTH = 320;
-export const SIDEBAR_COLLAPSED_WIDTH = 52;
+export const SIDEBAR_COLLAPSED_WIDTH = 64;
 const COLLAPSE_SLOP = 56;
 const CLICK_THRESHOLD = 4;
 const TOOLTIP_OPEN_DELAY = 200;
 const TOOLTIP_SKIP_WINDOW = 300;
 
-const items: { id: AppTab; icon: IconName }[] = [
-  { id: 'home', icon: 'applications' },
-  { id: 'vpn', icon: 'globe-network' },
-  { id: 'filterLists', icon: 'filter' },
-  { id: 'rules', icon: 'code' },
-  { id: 'settings', icon: 'cog' },
+function NavIcon({ id }: { id: AppTab }): ReactNode {
+  const common = {
+    width: 18,
+    height: 18,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.75,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true as const,
+  };
+
+  switch (id) {
+    case 'home':
+      return (
+        <svg {...common}>
+          <rect x="3" y="3" width="7" height="7" rx="1.5" />
+          <rect x="14" y="3" width="7" height="7" rx="1.5" />
+          <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          <rect x="14" y="14" width="7" height="7" rx="1.5" />
+        </svg>
+      );
+    case 'vpn':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3.6 9h16.8" />
+          <path d="M3.6 15h16.8" />
+          <path d="M12 3a13.5 13.5 0 0 0 0 18" />
+          <path d="M12 3a13.5 13.5 0 0 1 0 18" />
+        </svg>
+      );
+    case 'filterLists':
+      return (
+        <svg {...common}>
+          <path d="M4 5h16l-6.2 7.4v5.1l-3.6 1.5v-6.6L4 5z" />
+        </svg>
+      );
+    case 'rules':
+      return (
+        <svg {...common}>
+          <path d="M8 8l-4 4 4 4" />
+          <path d="M16 8l4 4-4 4" />
+          <path d="M13.5 5l-3 14" />
+        </svg>
+      );
+    case 'settings':
+      return (
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+      );
+  }
+}
+
+const items: { id: AppTab }[] = [
+  { id: 'home' },
+  { id: 'vpn' },
+  { id: 'filterLists' },
+  { id: 'rules' },
+  { id: 'settings' },
 ];
 
 interface NavigationProps {
@@ -64,6 +120,17 @@ export function Navigation({
   }, []);
 
   useEffect(() => clearTooltipTimer, [clearTooltipTimer]);
+
+  useEffect(() => {
+    if (!tooltipOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTooltipOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tooltipOpen]);
 
   const updateHover = useCallback(
     (index: number | null) => {
@@ -203,14 +270,43 @@ export function Navigation({
               }
               onFocus={() => updateHover(index)}
               onBlur={() => updateHover(null)}
-              onClick={() => onChange(item.id)}
+              onClick={() => {
+                clearTooltipTimer();
+                setTooltipOpen(false);
+                onChange(item.id);
+              }}
             >
-              <Icon icon={item.icon} size={15} />
+              <NavIcon id={item.id} />
               <span className="navigation-item__label">
                 {item.id === 'home' ? t('ui.overview') : t(`app.tabs.${item.id}`)}
               </span>
             </button>
           ))}
+        </div>
+
+        <div className="sidebar__footer">
+          <button
+            type="button"
+            className="sidebar__expand-btn"
+            aria-label={open ? 'Collapse navigation rail' : 'Expand navigation rail'}
+            aria-expanded={open}
+            title={`${open ? 'Collapse rail' : 'Expand rail'} ([)`}
+            onClick={() => onOpenChange(!open)}
+          >
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              {open ? <path d="M15 18l-6-6 6-6" /> : <path d="M9 18l6-6-6-6" />}
+            </svg>
+          </button>
         </div>
       </div>
 
