@@ -152,7 +152,7 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
             category: cat,
             timestamp: Date.now(),
           },
-          ...prev.slice(0, 19),
+          ...prev.slice(0, 49),
         ];
       });
     }
@@ -169,7 +169,7 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
             getVpnState(),
             getCustomRulesDetailed(),
             getEngineStats(),
-            getNativeRecentBlocked(20),
+            getNativeRecentBlocked(50),
           ]);
         if (savedEnabled !== null) setEnabled(savedEnabled === "true");
         if (savedCategories) {
