@@ -11,9 +11,9 @@ Downloads are published automatically and links below update with the latest bui
 
 | Platform | Architecture | Download |
 | --- | --- | --- |
-| Windows | AMD64 installer | [Veilora-amd64-installer.exe](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-amd64-installer.exe) |
+| Windows | AMD64 installer | [Download for Windows x64](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-amd64-installer.exe) |
 | Windows | AMD64 portable | [Veilora_windows_amd64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_amd64.zip) |
-| Windows | ARM64 installer | [Veilora-arm64-installer.exe](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-arm64-installer.exe) |
+| Windows | ARM64 installer | [Download for Windows ARM64](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-arm64-installer.exe) |
 | Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_arm64.zip) |
 | Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_amd64.tar.gz) |
 | Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_arm64.tar.gz) |

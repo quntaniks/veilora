@@ -1,10 +1,13 @@
 package app
 
+import "github.com/irbis-sh/zen-desktop/internal/selfupdate"
+
 type updateEventKind string
 
 const (
-	updateChannel                   = "app:update"
-	updateAvailable updateEventKind = "updateAvailable"
+	updateChannel                       = "app:update"
+	updateStatusChannel                 = "app:update:status"
+	updateAvailable     updateEventKind = "updateAvailable"
 )
 
 type updateEvent struct {
@@ -13,4 +16,8 @@ type updateEvent struct {
 
 func (e *frontendEvents) OnUpdateAvailable() {
 	e.emit(updateChannel, updateEvent{Kind: updateAvailable})
+}
+
+func (e *frontendEvents) OnUpdateStatusChanged(status selfupdate.UpdateStatus) {
+	e.emit(updateStatusChannel, status)
 }

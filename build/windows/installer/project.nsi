@@ -32,6 +32,7 @@ Unicode true
 ####
 ## Include the wails tools
 ####
+!define REQUEST_EXECUTION_LEVEL "user"
 !include "wails_tools.nsh"
 
 # The version information for this two must consist of 4 parts
@@ -118,10 +119,18 @@ Section
 
     IfFileExists "$INSTDIR\${PRODUCT_EXECUTABLE}" 0 replaceExecutable
     DetailPrint "Updating the existing Veilora installation..."
+    StrCpy $2 0
     replaceExecutable:
     ; MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH, on the same volume.
     System::Call 'kernel32::MoveFileExW(w r0, w "$INSTDIR\${PRODUCT_EXECUTABLE}", i 9) i.r1'
-    StrCmp $1 0 updateBlocked updateComplete
+    StrCmp $1 0 checkWait updateComplete
+    checkWait:
+    IntOp $2 $2 + 1
+    IntCmp $2 10 0 waitMore waitMore
+    Goto updateBlocked
+    waitMore:
+    Sleep 500
+    Goto replaceExecutable
     updateBlocked:
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Setup could not replace Veilora.exe. If Veilora is running, choose Quit from its system tray menu, then select Retry. If it is already closed, check write access to the installation folder." /SD IDCANCEL IDRETRY replaceExecutable
     Delete "$0"

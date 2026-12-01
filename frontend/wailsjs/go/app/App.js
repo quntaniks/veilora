@@ -101,3 +101,23 @@ export function VPNSetDNSResolver(arg1) {
 export function VPNSetKillSwitch(arg1) {
   return window['go']['app']['App']['VPNSetKillSwitch'](arg1);
 }
+
+export function IsPortableInstall() {
+  return window['go']['app']['App']['IsPortableInstall']();
+}
+
+export function UpdateGetStatus() {
+  return window['go']['app']['App']['UpdateGetStatus']();
+}
+
+export function UpdateCheck() {
+  return window['go']['app']['App']['UpdateCheck']();
+}
+
+export function UpdateDownload() {
+  return window['go']['app']['App']['UpdateDownload']();
+}
+
+export function UpdateInstall() {
+  return window['go']['app']['App']['UpdateInstall']();
+}
