@@ -63,7 +63,23 @@ function Invoke-Checked([string]$Program, [string[]]$Arguments) {
 try {
     Invoke-Checked git @('submodule','update','--init','--recursive','--depth','1','third_party/openvpn','third_party/softether','third_party/vcpkg')
     $env:VCPKG_ROOT = Join-Path $root 'third_party/vcpkg'
-    Invoke-Checked (Join-Path $env:VCPKG_ROOT 'bootstrap-vcpkg.bat') @('-disableMetrics')
+    $vcpkgExe = Join-Path $env:VCPKG_ROOT 'vcpkg.exe'
+    if (-not (Test-Path -LiteralPath $vcpkgExe)) {
+        $preinstalled = @($env:VCPKG_INSTALLATION_ROOT, 'C:\vcpkg') |
+            Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'vcpkg.exe')) } |
+            Select-Object -First 1
+        if ($preinstalled) {
+            Copy-Item -LiteralPath (Join-Path $preinstalled 'vcpkg.exe') -Destination $vcpkgExe
+            Write-Output "Reused pre-installed vcpkg.exe from $preinstalled"
+        } else {
+            for ($attempt = 1; $attempt -le 3; $attempt++) {
+                & (Join-Path $env:VCPKG_ROOT 'bootstrap-vcpkg.bat') -disableMetrics
+                if ($LASTEXITCODE -eq 0) { break }
+                if ($attempt -eq 3) { throw "bootstrap-vcpkg.bat failed after 3 attempts (exit code $LASTEXITCODE)" }
+                Start-Sleep -Seconds (5 * $attempt)
+            }
+        }
+    }
     $source = Join-Path $root "third_party/$Engine"
     $build = Join-Path $root "build/bin/native-$Engine-$Arch"
     $stage = Join-Path $root ('build/bin/runtime-' + $Engine + '-' + $Arch + '-' + [guid]::NewGuid().ToString('N'))
