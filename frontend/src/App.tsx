@@ -4,12 +4,9 @@ import { useTranslation } from 'react-i18next';
 
 import './App.css';
 
-import { RestartApplication } from 'wails/go/app/App';
 import { GetFirstLaunch } from 'wails/go/config/Config';
-import { EventsOn } from 'wails/runtime/runtime';
 
 import { ThemeType, useTheme } from './common/ThemeManager';
-import { AppToaster } from './common/toaster';
 import { AppHeader } from './components/AppHeader';
 import {
   Navigation,
@@ -18,6 +15,7 @@ import {
   SIDEBAR_MIN_WIDTH,
   type AppTab,
 } from './components/Navigation';
+import { UpdateNotice } from './components/UpdateNotice';
 import { useProxyState } from './context/ProxyStateContext';
 import { useVPNState } from './context/VPNStateContext';
 import { FilterLists } from './FilterLists';
@@ -35,33 +33,6 @@ function App() {
   useEffect(() => {
     FocusStyleManager.onlyShowFocusOnTabs();
   }, []);
-
-  useEffect(() => {
-    const cancel = EventsOn('app:update', (action: { kind: string }) => {
-      if (action.kind === 'updateAvailable') {
-        AppToaster.show({
-          message: t('app.update.updateAvailable'),
-          intent: 'primary',
-          timeout: 0,
-          action: {
-            text: t('app.update.restart'),
-            onClick: () => {
-              try {
-                RestartApplication();
-              } catch (error) {
-                AppToaster.show({
-                  message: t('app.update.restartFailed', { error }),
-                  intent: 'danger',
-                });
-              }
-            },
-          },
-        });
-      }
-    });
-
-    return cancel;
-  }, [t]);
 
   const { proxyState } = useProxyState();
   const { vpnInfo, isConnected, isTransitioning } = useVPNState();
@@ -193,6 +164,7 @@ function App() {
               </header>
             )}
             <div className="content__body">
+              <UpdateNotice />
               {activeTab === 'home' && <Overview onNavigate={setActiveTab} />}
               {activeTab === 'filterLists' && <FilterLists />}
               {activeTab === 'rules' && <Rules />}

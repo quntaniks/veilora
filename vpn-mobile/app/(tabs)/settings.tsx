@@ -1,37 +1,41 @@
-import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React from "react";
+import React, { useState } from "react";
+import { Linking, StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import {
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Switch,
+  Button,
+  Card,
+  Divider,
+  List,
+  SegmentedButtons,
   Text,
   TextInput,
-  View,
-  useWindowDimensions,
-} from "react-native";
+} from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { OneUISwitch } from "@/components/OneUISwitch";
 import { useBlocker } from "@/context/BlockerContext";
 import { VPNProtocol, useVPN } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
+import { UpdateCheckResult, checkForAppUpdate } from "@/services/updateChecker";
 
-const PROTOCOLS: { value: VPNProtocol; label: string; desc: string }[] = [
+const PROTOCOLS: { value: VPNProtocol; label: string; fullLabel: string; desc: string }[] = [
   {
     value: "auto",
-    label: "OpenVPN (Server Profile)",
+    label: "Auto",
+    fullLabel: "OpenVPN (Server Profile)",
     desc: "Use the UDP or TCP port advertised by the selected server",
   },
   {
     value: "openvpn-udp",
-    label: "OpenVPN UDP",
+    label: "UDP",
+    fullLabel: "OpenVPN UDP",
     desc: "Force UDP transport for optimal streaming & latency",
   },
   {
     value: "openvpn-tcp",
-    label: "OpenVPN TCP",
+    label: "TCP",
+    fullLabel: "OpenVPN TCP",
     desc: "Force TCP transport to bypass restrictive firewalls",
   },
 ];
@@ -39,258 +43,215 @@ const PROTOCOLS: { value: VPNProtocol; label: string; desc: string }[] = [
 export default function SettingsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
   const { settings, updateSettings, openVPNSettings } = useVPN();
   const { openDnsSettings } = useBlocker();
+  const [checkingUpdate, setCheckingUpdate] = useState(false);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateStatusText, setUpdateStatusText] = useState("Current version 1.0.0");
 
-  const topInset = Platform.OS === "web" ? 24 : insets.top;
-  const bottomInset = Platform.OS === "web" ? 32 : insets.bottom;
-
-  const handleToggleCustomDns = () => {
+  const handleCheckUpdate = async () => {
     Haptics.selectionAsync();
-    updateSettings({ customDns: !settings.customDns });
+    setCheckingUpdate(true);
+    setUpdateStatusText("Checking for updates…");
+    const result = await checkForAppUpdate({ notify: true });
+    setCheckingUpdate(false);
+    if (!result) {
+      setUpdateStatusText("Could not reach update server");
+      return;
+    }
+    setUpdateInfo(result);
+    setUpdateStatusText(
+      result.updateAvailable
+        ? `Veilora v${result.latestVersion} is available`
+        : `You are on the latest version (v${result.currentVersion})`
+    );
   };
 
-  const handleSelectProtocol = (protocol: VPNProtocol) => {
-    Haptics.selectionAsync();
-    updateSettings({ protocol });
-  };
-
-  const isTablet = windowWidth >= 600;
-  const containerStyle = isTablet
-    ? { maxWidth: 540, alignSelf: "center" as const, width: "100%" as const }
-    : {};
+  const activeProtocol = PROTOCOLS.find((p) => p.value === settings.protocol) ?? PROTOCOLS[0];
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.scrollContent,
-        containerStyle,
         {
-          paddingTop: topInset + 12,
-          paddingBottom: bottomInset + 84,
+          paddingTop: insets.top + 16,
+          paddingBottom: 28,
         },
       ]}
+      bottomOffset={24}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.headerArea}>
-        <Text style={[styles.largeTitle, { color: colors.foreground }]}>Settings</Text>
-        <Text style={[styles.subheadline, { color: colors.mutedForeground }]}>
-          Tunnel protocol, DNS resolvers, and Android system security
+        <Text variant="headlineMedium" style={[styles.title, { color: colors.foreground }]}>
+          Settings
         </Text>
       </View>
 
-      {/* 1. GROUPED SECTION: TRANSPORT & TUNNEL DNS */}
-      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+      <Text variant="labelMedium" style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         TRANSPORT & TUNNEL DNS
       </Text>
-      <View
-        style={[
-          styles.groupedCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        {PROTOCOLS.map((p, index) => {
-          const isSelected = settings.protocol === p.value;
-          return (
-            <React.Fragment key={p.value}>
-              <Pressable
-                onPress={() => handleSelectProtocol(p.value)}
-                style={({ pressed }) => [
-                  styles.protocolRow,
-                  { opacity: pressed ? 0.65 : 1 },
-                ]}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: isSelected }}
-                accessibilityLabel={`${p.label}. ${p.desc}`}
-              >
-                <View style={styles.protocolInfo}>
-                  <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-                    {p.label}
-                  </Text>
-                  <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-                    {p.desc}
-                  </Text>
-                </View>
-                {isSelected && (
-                  <Feather name="check" size={19} color={colors.primary} />
-                )}
-              </Pressable>
-              <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
-            </React.Fragment>
-          );
-        })}
-
-        {/* Custom Tunnel DNS Switch */}
-        <View style={styles.settingRow}>
-          <View
-            style={[
-              styles.iconBadge,
-              { backgroundColor: settings.customDns ? colors.primary + "18" : colors.secondary },
-            ]}
-          >
-            <Feather
-              name="globe"
-              size={17}
-              color={settings.customDns ? colors.primary : colors.mutedForeground}
-            />
-          </View>
-          <View style={styles.settingInfo}>
-            <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-              Custom Tunnel DNS
-            </Text>
-            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-              Override server DNS pushed inside the VPN tunnel
-            </Text>
-          </View>
-          <Switch
-            value={settings.customDns}
-            onValueChange={handleToggleCustomDns}
-            trackColor={{ false: colors.secondary, true: colors.primary }}
-            thumbColor="#ffffff"
-            accessibilityLabel="Toggle custom tunnel DNS"
+      <Card mode="contained" style={[styles.card, { backgroundColor: colors.card }]}>
+        <View style={styles.protocolBox}>
+          <Text variant="titleSmall" style={{ color: colors.foreground, fontWeight: "600", marginBottom: 10 }}>
+            {activeProtocol.fullLabel}
+          </Text>
+          <SegmentedButtons
+            value={settings.protocol}
+            onValueChange={(val) => {
+              Haptics.selectionAsync();
+              updateSettings({ protocol: val as VPNProtocol });
+            }}
+            buttons={PROTOCOLS.map((p) => ({ value: p.value, label: p.label }))}
           />
+          <Text variant="bodySmall" style={{ color: colors.mutedForeground, marginTop: 8 }}>
+            {activeProtocol.desc}
+          </Text>
         </View>
+
+        <Divider />
+
+        <List.Item
+          title="Custom Tunnel DNS"
+          description="Override server DNS pushed inside the VPN tunnel"
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          descriptionStyle={{ color: colors.mutedForeground }}
+          left={(props) => <List.Icon {...props} icon="earth" color={settings.customDns ? colors.primary : colors.mutedForeground} />}
+          right={() => (
+            <OneUISwitch
+              value={settings.customDns}
+              onValueChange={() => {
+                Haptics.selectionAsync();
+                updateSettings({ customDns: !settings.customDns });
+              }}
+              accessibilityLabel="Custom Tunnel DNS"
+            />
+          )}
+        />
 
         {settings.customDns && (
           <>
-            <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
-            <View style={styles.inputRow}>
-              <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>
-                Resolver IP:
-              </Text>
+            <Divider />
+            <View style={styles.inputBox}>
               <TextInput
+                mode="outlined"
+                label="Resolver IP"
                 value={settings.dnsServer}
                 onChangeText={(text) => updateSettings({ dnsServer: text })}
                 placeholder="1.1.1.1"
-                placeholderTextColor={colors.mutedForeground}
                 keyboardType="numbers-and-punctuation"
-                style={[
-                  styles.dnsInput,
-                  { color: colors.foreground, backgroundColor: colors.secondary },
-                ]}
                 autoCapitalize="none"
                 autoCorrect={false}
-                accessibilityLabel="Custom DNS resolver IP address"
+                dense
               />
             </View>
           </>
         )}
-      </View>
+      </Card>
 
-      {/* 2. SYSTEM INTEGRATION (Controls that open Android Settings) */}
-      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+      <Text variant="labelMedium" style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         ANDROID SYSTEM INTEGRATION
       </Text>
-      <View
-        style={[
-          styles.groupedCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Pressable
+      <Card mode="contained" style={[styles.card, { backgroundColor: colors.card }]}>
+        <List.Item
+          title="Always-On & Kill Switch"
+          description={'Enable "Block connections without VPN" (Android Settings)'}
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          descriptionStyle={{ color: colors.mutedForeground }}
+          left={(props) => <List.Icon {...props} icon="lock-outline" color={colors.primary} />}
+          right={(props) => <List.Icon {...props} icon="open-in-new" color={colors.mutedForeground} />}
           onPress={() => {
             Haptics.selectionAsync();
             void openVPNSettings();
           }}
-          style={({ pressed }) => [
-            styles.settingRow,
-            { opacity: pressed ? 0.7 : 1 },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Open Android Always-On & Kill Switch settings"
-          accessibilityHint="Opens Android system VPN settings"
-        >
-          <View style={[styles.iconBadge, { backgroundColor: colors.secondary }]}>
-            <Feather name="lock" size={17} color={colors.primary} />
-          </View>
-          <View style={styles.settingInfo}>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-              <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-                Always-On & Kill Switch
-              </Text>
-            </View>
-            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-              Enable &ldquo;Block connections without VPN&rdquo; (Opens Android Settings)
-            </Text>
-          </View>
-          <Feather name="external-link" size={16} color={colors.mutedForeground} />
-        </Pressable>
-
-        <View style={[styles.indentedDivider, { backgroundColor: colors.border }]} />
-
-        <Pressable
+        />
+        <Divider />
+        <List.Item
+          title="System Private DNS (DoT)"
+          description="Manage device-wide encrypted DNS (Android Settings)"
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          descriptionStyle={{ color: colors.mutedForeground }}
+          left={(props) => <List.Icon {...props} icon="shield-outline" color={colors.primary} />}
+          right={(props) => <List.Icon {...props} icon="open-in-new" color={colors.mutedForeground} />}
           onPress={() => {
             Haptics.selectionAsync();
             void openDnsSettings();
           }}
-          style={({ pressed }) => [
-            styles.settingRow,
-            { opacity: pressed ? 0.7 : 1 },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Open Android System Private DNS settings"
-          accessibilityHint="Opens Android system network settings"
-        >
-          <View style={[styles.iconBadge, { backgroundColor: colors.secondary }]}>
-            <Feather name="shield" size={17} color={colors.primary} />
-          </View>
-          <View style={styles.settingInfo}>
-            <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-              System Private DNS (DoT)
-            </Text>
-            <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-              Manage device-wide encrypted DNS (Opens Android Settings)
-            </Text>
-          </View>
-          <Feather name="external-link" size={16} color={colors.mutedForeground} />
-        </Pressable>
-      </View>
+        />
+      </Card>
 
-      {/* 3. ABOUT & RUNTIME */}
-      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+      <Text variant="labelMedium" style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+        SOFTWARE UPDATE
+      </Text>
+      <Card mode="contained" style={[styles.card, { backgroundColor: colors.card }]}>
+        <List.Item
+          title="App Updates"
+          description={updateStatusText}
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          descriptionStyle={{
+            color: updateInfo?.updateAvailable ? colors.primary : colors.mutedForeground,
+          }}
+          left={(props) => (
+            <List.Icon
+              {...props}
+              icon="update"
+              color={updateInfo?.updateAvailable ? colors.primary : colors.mutedForeground}
+            />
+          )}
+          right={() =>
+            updateInfo?.updateAvailable ? (
+              <Button
+                mode="contained"
+                compact
+                onPress={() => void Linking.openURL(updateInfo.downloadUrl)}
+                style={{ alignSelf: "center" }}
+              >
+                Download
+              </Button>
+            ) : (
+              <Button
+                mode="contained-tonal"
+                compact
+                loading={checkingUpdate}
+                disabled={checkingUpdate}
+                onPress={() => void handleCheckUpdate()}
+                style={{ alignSelf: "center" }}
+              >
+                Check
+              </Button>
+            )
+          }
+        />
+      </Card>
+
+      <Text variant="labelMedium" style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         ABOUT & RUNTIME
       </Text>
-      <View
-        style={[
-          styles.groupedCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <View style={styles.aboutRow}>
-          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
-            Application Version
-          </Text>
-          <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
-            1.0.0 (Android)
-          </Text>
-        </View>
-        <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
-        <View style={styles.aboutRow}>
-          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
-            VPN Engine
-          </Text>
-          <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
-            ics-openvpn v0.7.69 (OpenVPN 2.6)
-          </Text>
-        </View>
-        <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
-        <View style={styles.aboutRow}>
-          <Text style={[styles.aboutTitle, { color: colors.foreground }]}>
-            Ad-Blocking Engine
-          </Text>
-          <Text style={[styles.aboutValue, { color: colors.mutedForeground }]}>
-            Zen Reverse Domain Trie
-          </Text>
-        </View>
-      </View>
+      <Card mode="contained" style={[styles.card, { backgroundColor: colors.card }]}>
+        <List.Item
+          title="Application Version"
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          right={() => <Text variant="bodyMedium" style={{ color: colors.mutedForeground, alignSelf: "center" }}>1.0.0 (Android)</Text>}
+        />
+        <Divider />
+        <List.Item
+          title="VPN Engine"
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          right={() => <Text variant="bodyMedium" style={{ color: colors.mutedForeground, alignSelf: "center" }}>ics-openvpn v0.7.69</Text>}
+        />
+        <Divider />
+        <List.Item
+          title="Ad-Blocking Engine"
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          right={() => <Text variant="bodyMedium" style={{ color: colors.mutedForeground, alignSelf: "center" }}>Zen Reverse Trie</Text>}
+        />
+      </Card>
 
-      <Text style={[styles.footerFootnote, { color: colors.mutedForeground }]}>
+      <Text variant="bodySmall" style={[styles.footnote, { color: colors.mutedForeground }]}>
         Veilora runs a local proxy-based ad blocker and OpenVPN client on Android. No traffic logs are ever stored or transmitted.
       </Text>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -299,127 +260,34 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
   },
   headerArea: {
-    marginBottom: 16,
+    marginBottom: 18,
   },
-  largeTitle: {
-    fontSize: 28,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.4,
-    lineHeight: 34,
-  },
-  subheadline: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    marginTop: 2,
-    lineHeight: 18,
+  title: {
+    fontWeight: "700",
+    letterSpacing: -0.3,
   },
   sectionHeader: {
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 6,
-    paddingHorizontal: 4,
+    letterSpacing: 0.7,
+    marginBottom: 8,
+    marginLeft: 8,
   },
-  groupedCard: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
+  card: {
+    borderRadius: 24,
     marginBottom: 20,
+    overflow: "hidden",
   },
-  protocolRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 52,
+  protocolBox: {
+    padding: 18,
   },
-  protocolInfo: {
-    flex: 1,
-    marginRight: 12,
+  inputBox: {
+    padding: 18,
   },
-  rowTitle: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-  },
-  rowSubtitle: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-    marginTop: 2,
-  },
-  settingRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 52,
-  },
-  iconBadge: {
-    width: 34,
-    height: 34,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  settingInfo: {
-    flex: 1,
-    marginLeft: 12,
-    marginRight: 10,
-    gap: 2,
-  },
-  indentedDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 60,
-  },
-  plainDivider: {
-    height: StyleSheet.hairlineWidth,
-    width: "100%",
-  },
-  inputRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    gap: 10,
-  },
-  inputLabel: {
-    fontSize: 13,
-    fontFamily: "Inter_500Medium",
-  },
-  dnsInput: {
-    flex: 1,
-    height: 40,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-  },
-  aboutRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 48,
-  },
-  aboutTitle: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
-  },
-  aboutValue: {
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  footerFootnote: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
+  footnote: {
     textAlign: "center",
-    lineHeight: 16,
-    paddingHorizontal: 16,
-    marginBottom: 24,
+    lineHeight: 18,
+    paddingHorizontal: 12,
   },
 });

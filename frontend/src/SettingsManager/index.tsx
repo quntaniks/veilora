@@ -4,6 +4,7 @@ import { useEffect, useState, useMemo } from 'react';
 import veiloraLogo from '@/assets/veilora.png';
 import { BrowserLink } from '@/common/BrowserLink';
 import { useProxyState } from '@/context/ProxyStateContext';
+import { OFFICIAL_ARM64_INSTALLER_URL, OFFICIAL_X64_INSTALLER_URL, useUpdateState } from '@/context/UpdateContext';
 import { IsNoSelfUpdate } from 'wails/go/app/App';
 import { GetVersion } from 'wails/go/config/Config';
 import { BrowserOpenURL } from 'wails/runtime';
@@ -34,6 +35,14 @@ export function SettingsManager() {
     showUpdateRadio: false,
   });
   const { proxyState } = useProxyState();
+  const {
+    status: updateStatus,
+    checkForUpdates,
+    downloadUpdate,
+    installUpdate,
+    reopenNotice,
+    installError,
+  } = useUpdateState();
 
   useEffect(() => {
     (async () => {
@@ -211,12 +220,87 @@ export function SettingsManager() {
             </div>
 
             <div style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: '18px' }}>
-              <div>Version {state.version}</div>
               <div>
-                <BrowserLink href={CHANGELOG_URL}>View Release Notes & Changelog</BrowserLink>
+                Version {state.version}
+                {updateStatus.isPortable ? ' (Portable)' : ''}
+                {updateStatus.noSelfUpdate || !state.showUpdateRadio ? ' · Self-updates disabled' : ''}
+              </div>
+              <div>
+                <BrowserLink href={CHANGELOG_URL}>View Release Notes &amp; Changelog</BrowserLink>
               </div>
               <div style={{ marginTop: '4px' }}>
                 <BrowserLink href={GITHUB_URL}>Veilora on GitHub</BrowserLink> · © 2026 Veilora Contributors
+              </div>
+            </div>
+
+            <div className="settings-about__updates">
+              {updateStatus.noSelfUpdate || !state.showUpdateRadio ? (
+                <div className="settings-about__update-status">
+                  In-app updates are disabled for this build (<code>noselfupdate</code>). Use your package manager or
+                  download an official installer below.
+                </div>
+              ) : (
+                <>
+                  <div className="settings-about__update-controls">
+                    <Button
+                      intent="primary"
+                      icon="refresh"
+                      loading={updateStatus.state === 'checking'}
+                      onClick={() => void checkForUpdates()}
+                    >
+                      Check for updates
+                    </Button>
+                    {updateStatus.state === 'available' && (
+                      <Button
+                        icon="cloud-download"
+                        onClick={() => {
+                          reopenNotice();
+                          void downloadUpdate();
+                        }}
+                      >
+                        Download update
+                      </Button>
+                    )}
+                    {updateStatus.state === 'ready' && (
+                      <Button intent="success" icon="updated" onClick={() => void installUpdate()}>
+                        Restart and install
+                      </Button>
+                    )}
+                  </div>
+
+                  {updateStatus.state === 'upToDate' && (
+                    <div className="settings-about__update-status is-ok">You’re up to date ({state.version}).</div>
+                  )}
+                  {updateStatus.state === 'available' && (
+                    <div className="settings-about__update-status">
+                      <strong>Veilora {(updateStatus.availableVersion || '').replace(/^v/, '')} is available</strong>
+                      {updateStatus.isPortable
+                        ? ' — updates your portable executable.'
+                        : ' — downloads the verified Windows installer.'}
+                    </div>
+                  )}
+                  {updateStatus.state === 'ready' && (
+                    <div className="settings-about__update-status is-ok">
+                      Verified {updateStatus.assetName} is ready. Click <strong>Restart and install</strong> to upgrade.
+                    </div>
+                  )}
+                  {updateStatus.state === 'error' && updateStatus.error && (
+                    <div className="settings-about__update-status is-error" role="alert">
+                      {updateStatus.error}
+                    </div>
+                  )}
+                  {installError && (
+                    <div className="settings-about__update-status is-error" role="alert">
+                      {installError}
+                    </div>
+                  )}
+                </>
+              )}
+
+              <div className="settings-about__downloads">
+                <BrowserLink href={OFFICIAL_X64_INSTALLER_URL}>Download for Windows x64</BrowserLink>
+                <span aria-hidden="true">·</span>
+                <BrowserLink href={OFFICIAL_ARM64_INSTALLER_URL}>Download for Windows ARM64</BrowserLink>
               </div>
             </div>
 

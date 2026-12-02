@@ -57,6 +57,12 @@ export interface ConnectOptions {
   customDnsServer?: string;
 }
 
+export interface PingTarget {
+  id: string;
+  ip: string;
+  port: number;
+}
+
 interface VeiloraVpnNativeModule {
   prepare(): Promise<boolean>;
   connect(options: ConnectOptions): Promise<void>;
@@ -72,6 +78,8 @@ interface VeiloraVpnNativeModule {
   getCustomRulesDetailed(): Promise<{ text: string; enabled: boolean }[]>;
   getEngineStats(): Promise<NativeEngineStats>;
   getRecentBlocked(limit?: number): Promise<NativeBlockedItem[]>;
+  measurePings(targets: PingTarget[], timeoutMs?: number): Promise<Record<string, number>>;
+  showUpdateNotification(version: string, releaseUrl: string, notes?: string): Promise<boolean>;
   addListener(
     eventName: "onStateChange",
     listener: (state: NativeVpnState) => void
@@ -172,4 +180,21 @@ export async function getEngineStats(): Promise<NativeEngineStats | null> {
 export async function getRecentBlocked(limit: number = 20): Promise<NativeBlockedItem[]> {
   if (!NativeModule) return [];
   return NativeModule.getRecentBlocked(limit);
+}
+
+export async function measurePings(
+  targets: PingTarget[],
+  timeoutMs: number = 1200
+): Promise<Record<string, number>> {
+  if (!NativeModule || targets.length === 0) return {};
+  return NativeModule.measurePings(targets, timeoutMs);
+}
+
+export async function showUpdateNotification(
+  version: string,
+  releaseUrl: string,
+  notes?: string
+): Promise<boolean> {
+  if (!NativeModule) return false;
+  return NativeModule.showUpdateNotification(version, releaseUrl, notes);
 }

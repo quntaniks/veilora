@@ -56,6 +56,7 @@ type App struct {
 	assetSrv        *asset.Server
 	vpnManager      *vpn.Manager
 	pingProber      *vpn.PingProber
+	selfUpdater     *selfupdate.SelfUpdater
 }
 
 // NewApp initializes the app.
@@ -150,6 +151,7 @@ func (a *App) commonStartup(ctx context.Context) {
 	if err != nil {
 		log.Printf("failed to initialize self-updater: %v", err)
 	} else if su != nil {
+		a.selfUpdater = su
 		go su.RunScheduledUpdateChecks()
 	}
 
@@ -494,6 +496,81 @@ func (a *App) ImportCustomFilterLists() error {
 
 func (a *App) IsNoSelfUpdate() bool {
 	return selfupdate.NoSelfUpdate == "true"
+}
+
+func (a *App) IsPortableInstall() bool {
+	return selfupdate.IsPortableInstall()
+}
+
+func (a *App) UpdateGetStatus() selfupdate.UpdateStatus {
+	<-a.startupDone
+	if a.selfUpdater == nil {
+		return selfupdate.UpdateStatus{
+			State:          selfupdate.UpdateStateDisabled,
+			CurrentVersion: config.Version,
+			ReleaseURL:     selfupdate.OfficialReleasesPageURL,
+			NoSelfUpdate:   selfupdate.NoSelfUpdate == "true",
+			IsPortable:     selfupdate.IsPortableInstall(),
+		}
+	}
+	return a.selfUpdater.GetStatus()
+}
+
+func (a *App) UpdateCheck() selfupdate.UpdateStatus {
+	<-a.startupDone
+	if a.selfUpdater == nil {
+		return selfupdate.UpdateStatus{
+			State:          selfupdate.UpdateStateDisabled,
+			CurrentVersion: config.Version,
+			ReleaseURL:     selfupdate.OfficialReleasesPageURL,
+			NoSelfUpdate:   selfupdate.NoSelfUpdate == "true",
+			IsPortable:     selfupdate.IsPortableInstall(),
+		}
+	}
+	return a.selfUpdater.CheckForUpdates(true)
+}
+
+func (a *App) UpdateDownload() selfupdate.UpdateStatus {
+	<-a.startupDone
+	if a.selfUpdater == nil {
+		return selfupdate.UpdateStatus{
+			State:          selfupdate.UpdateStateDisabled,
+			CurrentVersion: config.Version,
+			ReleaseURL:     selfupdate.OfficialReleasesPageURL,
+			NoSelfUpdate:   selfupdate.NoSelfUpdate == "true",
+			IsPortable:     selfupdate.IsPortableInstall(),
+		}
+	}
+	return a.selfUpdater.DownloadUpdate()
+}
+
+func (a *App) UpdateInstall() error {
+	<-a.startupDone
+	if a.selfUpdater == nil {
+		return errors.New("self-updates are disabled for this build")
+	}
+	shouldRestartSelf, err := a.selfUpdater.LaunchInstallerOrApply()
+	if err != nil {
+		return err
+	}
+	if shouldRestartSelf {
+		return a.RestartApplication()
+	}
+	go func() {
+		time.Sleep(150 * time.Millisecond)
+		if err := a.vpnManager.Disconnect(); err != nil {
+			log.Printf("vpn: disconnect on update: %v", err)
+		}
+		a.cleanupSoftEtherOnShutdown(a.ctx)
+		if err := a.StopProxy(); err != nil {
+			log.Printf("proxy: stop on update: %v", err)
+		}
+		if a.systrayMgr != nil {
+			a.systrayMgr.Quit()
+		}
+		runtime.Quit(a.ctx)
+	}()
+	return nil
 }
 
 func (a *App) OnSecondInstanceLaunch(secondInstanceData options.SecondInstanceData) {

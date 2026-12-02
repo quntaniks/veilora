@@ -53,3 +53,28 @@ export function VPNRefreshServers():Promise<void>;
 export function VPNSetDNSResolver(arg1:string):Promise<void>;
 
 export function VPNSetKillSwitch(arg1:boolean):Promise<void>;
+
+export interface UpdateStatusDTO {
+  state: 'idle' | 'checking' | 'upToDate' | 'available' | 'downloading' | 'ready' | 'error' | 'disabled';
+  currentVersion: string;
+  availableVersion?: string;
+  releaseNotes?: string;
+  releaseURL?: string;
+  assetName?: string;
+  assetURL?: string;
+  expectedSHA256?: string;
+  downloadedBytes?: number;
+  totalBytes?: number;
+  downloadedPath?: string;
+  installKind?: 'installer' | 'portable';
+  noSelfUpdate: boolean;
+  isPortable: boolean;
+  error?: string;
+  errorKind?: string;
+}
+
+export function IsPortableInstall():Promise<boolean>;
+export function UpdateGetStatus():Promise<UpdateStatusDTO>;
+export function UpdateCheck():Promise<UpdateStatusDTO>;
+export function UpdateDownload():Promise<UpdateStatusDTO>;
+export function UpdateInstall():Promise<void>;

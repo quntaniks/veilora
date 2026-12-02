@@ -1,15 +1,31 @@
 package com.veilora.vpn
 
 import android.app.Activity
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
+import android.os.Build
+import android.os.SystemClock
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.veilora.vpn.engine.ZenFilterEngine
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import java.io.File
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import kotlin.math.max
+import kotlin.math.min
 
 class VeiloraVpnModule : Module() {
   companion object {
@@ -202,6 +218,100 @@ class VeiloraVpnModule : Module() {
 
     AsyncFunction("getRecentBlocked") { limit: Int? ->
       return@AsyncFunction ZenFilterEngine.instance.getRecentBlocked(limit ?: 20).map { it.toMap() }
+    }
+
+    AsyncFunction("measurePings") { targets: List<Map<String, Any>>, timeoutMs: Int? ->
+      if (targets.isEmpty()) return@AsyncFunction emptyMap<String, Int>()
+      val safeTimeout = (timeoutMs ?: 1200).coerceIn(300, 5000)
+      val poolSize = min(10, targets.size)
+      val pool = Executors.newFixedThreadPool(poolSize)
+      val results = ConcurrentHashMap<String, Int>(targets.size)
+
+      try {
+        val futures = targets.map { target ->
+          pool.submit {
+            val id = target["id"] as? String ?: return@submit
+            val ip = target["ip"] as? String ?: return@submit
+            val rawPort = (target["port"] as? Number)?.toInt() ?: 443
+            val port = if (rawPort in 1..65535) rawPort else 443
+            results[id] = measureTcpRtt(ip, port, safeTimeout)
+          }
+        }
+        for (future in futures) {
+          try {
+            future.get()
+          } catch (_: Exception) {
+          }
+        }
+      } finally {
+        pool.shutdownNow()
+        try {
+          pool.awaitTermination(500, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+        }
+      }
+      return@AsyncFunction results.toMap()
+    }
+
+    AsyncFunction("showUpdateNotification") { version: String, releaseUrl: String, notes: String? ->
+      val context = appContext.reactContext ?: return@AsyncFunction false
+      val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        ?: return@AsyncFunction false
+
+      val channelId = "veilora_updates"
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        val channel = NotificationChannel(
+          channelId,
+          "App Updates",
+          NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+          description = "Notifications when a new Veilora release is available"
+        }
+        manager.createNotificationChannel(channel)
+      }
+
+      val openIntent = Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl)).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+      }
+      val pendingIntent = PendingIntent.getActivity(
+        context,
+        41002,
+        openIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+      )
+
+      val body = if (!notes.isNullOrBlank()) notes else "Tap to download Veilora v$version"
+      val notification = NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.stat_sys_download_done)
+        .setContentTitle("Veilora v$version available")
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setContentIntent(pendingIntent)
+        .setAutoCancel(true)
+        .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+        .build()
+
+      manager.notify(41002, notification)
+      return@AsyncFunction true
+    }
+  }
+
+  private fun measureTcpRtt(ip: String, port: Int, timeoutMs: Int): Int {
+    val socket = Socket()
+    val startNs = SystemClock.elapsedRealtimeNanos()
+    return try {
+      socket.connect(InetSocketAddress(ip, port), timeoutMs)
+      max(1, ((SystemClock.elapsedRealtimeNanos() - startNs) / 1_000_000L).toInt())
+    } catch (_: ConnectException) {
+      // ECONNREFUSED means the remote host replied with TCP RST (valid RTT for UDP-only servers)
+      max(1, ((SystemClock.elapsedRealtimeNanos() - startNs) / 1_000_000L).toInt())
+    } catch (_: Exception) {
+      -1
+    } finally {
+      try {
+        socket.close()
+      } catch (_: Exception) {
+      }
     }
   }
 

@@ -1,144 +1,88 @@
-import { Feather } from "@expo/vector-icons";
-import { BottomTabBarProps } from "@react-navigation/bottom-tabs";
+import { MaterialCommunityIcons } from "@expo/vector-icons";
+import { CommonActions } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { Tabs } from "expo-router";
 import React from "react";
-import {
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from "react-native";
+import { StyleSheet } from "react-native";
+import { BottomNavigation } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 
-const TAB_CONFIG: Record<
+const TAB_ICONS: Record<
   string,
-  { label: string; icon: keyof typeof Feather.glyphMap }
+  {
+    active: keyof typeof MaterialCommunityIcons.glyphMap;
+    inactive: keyof typeof MaterialCommunityIcons.glyphMap;
+  }
 > = {
-  index: { label: "VPN", icon: "shield" },
-  servers: { label: "Servers", icon: "globe" },
-  blocker: { label: "Blocker", icon: "slash" },
-  settings: { label: "Settings", icon: "settings" },
+  index: { active: "shield-check", inactive: "shield-outline" },
+  servers: { active: "earth", inactive: "earth" },
+  blocker: { active: "cancel", inactive: "cancel" },
+  settings: { active: "cog", inactive: "cog-outline" },
 };
 
-function TabItem({
-  route,
-  isFocused,
-  onPress,
-  colors,
-}: {
-  route: { key: string; name: string };
-  isFocused: boolean;
-  onPress: () => void;
-  colors: ReturnType<typeof useColors>;
-}) {
-  const config = TAB_CONFIG[route.name] || {
-    label: route.name,
-    icon: "circle",
-  };
-
-  const handlePress = () => {
-    Haptics.selectionAsync();
-    onPress();
-  };
-
-  const activeColor = colors.primary;
-  const inactiveColor = colors.mutedForeground;
-
-  return (
-    <Pressable
-      onPress={handlePress}
-      accessibilityRole="tab"
-      accessibilityLabel={`${config.label}, tab`}
-      accessibilityState={isFocused ? { selected: true } : {}}
-      style={({ pressed }) => [
-        styles.tabItem,
-        { opacity: pressed ? 0.7 : 1 },
-      ]}
-      hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
-    >
-      <Feather
-        name={config.icon}
-        size={22}
-        color={isFocused ? activeColor : inactiveColor}
-        style={styles.tabIcon}
-      />
-      <Text
-        style={[
-          styles.tabLabel,
-          {
-            color: isFocused ? activeColor : inactiveColor,
-            fontFamily: isFocused ? "Inter_600SemiBold" : "Inter_500Medium",
-          },
-        ]}
-        numberOfLines={1}
-      >
-        {config.label}
-      </Text>
-    </Pressable>
-  );
-}
-
-function CustomTabBar({
-  state,
-  navigation,
-}: BottomTabBarProps) {
+export default function TabLayout() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const isWeb = Platform.OS === "web";
-  const bottomInset = isWeb ? 8 : Math.max(insets.bottom, 8);
 
-  return (
-    <View
-      style={[
-        styles.tabBarContainer,
-        {
-          backgroundColor: colors.card,
-          borderTopColor: colors.border,
-          paddingBottom: bottomInset,
-        },
-      ]}
-    >
-      {state.routes.map((route, index) => {
-        const isFocused = state.index === index;
-
-        const onPress = () => {
-          const event = navigation.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
-
-          if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name);
-          }
-        };
-
-        return (
-          <TabItem
-            key={route.key}
-            route={route}
-            isFocused={isFocused}
-            onPress={onPress}
-            colors={colors}
-          />
-        );
-      })}
-    </View>
-  );
-}
-
-export default function TabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <CustomTabBar {...props} />}
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
       }}
+      tabBar={({ navigation, state, descriptors }) => (
+        <BottomNavigation.Bar
+          navigationState={state}
+          safeAreaInsets={{ bottom: insets.bottom }}
+          shifting={false}
+          compact={false}
+          activeColor={colors.primary}
+          inactiveColor={colors.mutedForeground}
+          activeIndicatorStyle={{ backgroundColor: colors.badgeBg }}
+          style={[
+            styles.navBar,
+            {
+              backgroundColor: colors.card,
+              borderTopColor: colors.border,
+            },
+          ]}
+          onTabPress={({ route, preventDefault }) => {
+            Haptics.selectionAsync();
+            const event = navigation.emit({
+              type: "tabPress",
+              target: route.key,
+              canPreventDefault: true,
+            });
+            if (event.defaultPrevented) {
+              preventDefault();
+            } else {
+              navigation.dispatch({
+                ...CommonActions.navigate(route.name, route.params),
+                target: state.key,
+              });
+            }
+          }}
+          renderIcon={({ route, focused, color }) => {
+            const pair = TAB_ICONS[route.name] ?? {
+              active: "circle",
+              inactive: "circle-outline",
+            };
+            return (
+              <MaterialCommunityIcons
+                name={focused ? pair.active : pair.inactive}
+                size={23}
+                color={color}
+              />
+            );
+          }}
+          getLabelText={({ route }) => {
+            const { options } = descriptors[route.key];
+            return options.title ?? route.name;
+          }}
+        />
+      )}
     >
       <Tabs.Screen name="index" options={{ title: "VPN" }} />
       <Tabs.Screen name="servers" options={{ title: "Servers" }} />
@@ -149,29 +93,8 @@ export default function TabLayout() {
 }
 
 const styles = StyleSheet.create({
-  tabBarContainer: {
-    flexDirection: "row",
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
+  navBar: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    minHeight: 54,
-    paddingTop: 6,
     elevation: 8,
-  },
-  tabItem: {
-    flex: 1,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 4,
-  },
-  tabIcon: {
-    marginBottom: 2,
-  },
-  tabLabel: {
-    fontSize: 11,
-    letterSpacing: 0.1,
   },
 });

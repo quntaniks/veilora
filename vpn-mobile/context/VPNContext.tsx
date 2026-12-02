@@ -18,6 +18,7 @@ import {
   disconnectVpn,
   getVpnState,
   isNativeVpnSupported,
+  measurePings,
   NativeTunnelStatus,
   NativeVpnState,
   prepareVpn,
@@ -102,6 +103,7 @@ interface VPNContextValue {
   addCustomServer: (server: VPNServer) => Promise<void>;
   selectCountry: (countryCode: string) => void;
   refreshServers: () => Promise<void>;
+  probeCountryServers: (countryKey: string) => Promise<void>;
   updateSettings: (patch: Partial<VPNSettings>) => void;
   openVPNSettings: () => Promise<void>;
   dismissError: () => void;
@@ -185,8 +187,23 @@ async function fetchMirrorDirectory(): Promise<string> {
   return fetchDirectoryFile(`${VPN_GATE_MIRROR}/${index.data_commit}/data/vpngate.csv`);
 }
 
+function extractRemotePort(ovpnConfigBase64?: string): number {
+  if (!ovpnConfigBase64 || typeof globalThis.atob !== "function") return 443;
+  try {
+    const decoded = globalThis.atob(ovpnConfigBase64);
+    const match = /^\s*remote\s+\S+\s+(\d+)/im.exec(decoded);
+    const port = match ? parseInt(match[1], 10) : 443;
+    return Number.isFinite(port) && port >= 1 && port <= 65535 ? port : 443;
+  } catch {
+    return 443;
+  }
+}
+
 export function VPNProvider({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<VPNStatus>("disconnected");
+  const statusRef = useRef<VPNStatus>("disconnected");
+  statusRef.current = status;
+  const selectedServerRef = useRef<VPNServer | null>(null);
   const [stage, setStage] = useState<string>("idle");
   const [connectionError, setConnectionError] = useState<string | null>(null);
   const [recoveryAction, setRecoveryAction] = useState<ConnectionRecovery | null>(null);
@@ -196,6 +213,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   const [exporting, setExporting] = useState(false);
   const exportInProgress = useRef(false);
   const [selectedServer, setSelectedServer] = useState<VPNServer | null>(null);
+  selectedServerRef.current = selectedServer;
   const [providerServers, setServers] = useState<VPNServer[]>([]);
   const [customServers, setCustomServers] = useState<VPNServer[]>([]);
   const servers = useMemo(() => [...customServers, ...providerServers], [customServers, providerServers]);
@@ -245,10 +263,15 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
           getVpnState(),
         ]);
         if (savedSettings) setSettings(normalizeSettings(JSON.parse(savedSettings)));
-        if (savedServer) setSelectedServer(JSON.parse(savedServer));
+        if (savedServer) {
+          const parsedSaved = JSON.parse(savedServer) as VPNServer;
+          setSelectedServer({ ...parsedSaved, ping: 0 });
+        }
         if (cachedServers) {
           const list = JSON.parse(cachedServers);
-          if (Array.isArray(list) && list.length > 0) setServers(list);
+          if (Array.isArray(list) && list.length > 0) {
+            setServers(list.map((s: VPNServer) => ({ ...s, ping: 0 })));
+          }
         }
         if (savedCustomServers) {
           const list = JSON.parse(savedCustomServers);
@@ -262,6 +285,42 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     })();
     return unsubscribe;
   }, [applyNativeState]);
+
+  const probeTargets = useCallback(async (targets: VPNServer[]) => {
+    if (!isNativeVpnSupported || targets.length === 0 || statusRef.current !== "disconnected") {
+      return;
+    }
+    const rtts = await measurePings(
+      targets.map((s) => ({
+        id: s.id,
+        ip: s.ip,
+        port: extractRemotePort(s.ovpnConfigBase64),
+      })),
+      1200
+    );
+    if (Object.keys(rtts).length === 0) return;
+
+    setServers((prev) =>
+      prev.map((s) => (rtts[s.id] !== undefined ? { ...s, ping: rtts[s.id] } : s))
+    );
+    setSelectedServer((prev) => {
+      if (!prev || rtts[prev.id] === undefined) return prev;
+      const updated = { ...prev, ping: rtts[prev.id] };
+      AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(updated)).catch(() => {});
+      return updated;
+    });
+  }, []);
+
+  const probeCountryServers = useCallback(
+    async (countryKey: string) => {
+      if (countryKey === "__CUSTOM__") return;
+      const unprobed = providerServers.filter(
+        (s) => (s.countryShort || s.countryLong || "OTHER").toUpperCase() === countryKey && s.ping === 0
+      );
+      await probeTargets(unprobed);
+    },
+    [providerServers, probeTargets]
+  );
 
   const refreshServers = useCallback(async () => {
     setLoadingServers(true);
@@ -281,7 +340,6 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         .map((line) => {
           const cols = line.split(",");
           if (cols.length < 15) return null;
-          const ping = parseInt(cols[3] ?? "999", 10);
           const speed = Math.round(parseInt(cols[4] ?? "0", 10) / 1_000_000);
           const score = parseInt(cols[2] ?? "0", 10);
           const b64 = cols[14] ? cols[14].trim() : undefined;
@@ -291,7 +349,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
             ip: cols[1] ?? "",
             countryLong: cols[5] ?? "",
             countryShort: (cols[6] ?? "").trim().toUpperCase(),
-            ping: isNaN(ping) ? 999 : ping,
+            ping: 0, // Measured from device via native TCP RTT, never CSV server-side ping
             speedMbps: isNaN(speed) ? 0 : speed,
             sessions: parseInt(cols[7] ?? "0", 10),
             operator: cols[12] ?? "VPNGATE",
@@ -312,6 +370,26 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       {
         setServers(parsed);
         setSelectedServer((prev) => prev ?? parsed[0]);
+        // Phase 1: probe 1 top server per country + currently selected server
+        const topPerCountry: VPNServer[] = [];
+        const seenCountries = new Set<string>();
+        const seenIds = new Set<string>();
+        const currentSelected = selectedServerRef.current;
+        if (currentSelected && !currentSelected.custom) {
+          topPerCountry.push(currentSelected);
+          seenIds.add(currentSelected.id);
+        }
+        for (const srv of parsed) {
+          if (!seenCountries.has(srv.countryShort)) {
+            seenCountries.add(srv.countryShort);
+            if (!seenIds.has(srv.id)) {
+              seenIds.add(srv.id);
+              topPerCountry.push(srv);
+            }
+          }
+        }
+        void probeTargets(topPerCountry);
+
         // Android's SQLite cursor has a finite per-row capacity. Limit only the offline cache.
         const cachedProfiles: string[] = [];
         let cacheLength = 2;
@@ -329,7 +407,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setLoadingServers(false);
     }
-  }, []);
+  }, [probeTargets]);
 
   const connect = useCallback(
     async (server?: VPNServer) => {
@@ -559,6 +637,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         addCustomServer,
         selectCountry,
         refreshServers,
+        probeCountryServers,
         updateSettings,
         openVPNSettings,
         dismissError,

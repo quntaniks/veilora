@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { ThemeProvider } from './common/ThemeManager';
 import { ProxyStateProvider } from './context/ProxyStateContext';
+import { UpdateProvider } from './context/UpdateContext';
 import { VPNStateProvider } from './context/VPNStateContext';
 import { installDevWailsFixture } from './devWailsFixture';
 import ErrorBoundary from './ErrorBoundary';
@@ -44,9 +45,11 @@ async function bootstrap() {
       <ErrorBoundary>
         <ProxyStateProvider>
           <VPNStateProvider>
-            <ThemeProvider>
-              <App />
-            </ThemeProvider>
+            <UpdateProvider>
+              <ThemeProvider>
+                <App />
+              </ThemeProvider>
+            </UpdateProvider>
           </VPNStateProvider>
         </ProxyStateProvider>
       </ErrorBoundary>
