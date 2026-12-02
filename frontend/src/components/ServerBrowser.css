@@ -167,10 +167,17 @@
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
 }
 
 .server-browser__country-chip:hover {
   background: var(--hover);
+}
+
+.server-browser__country-chip:active {
+  transform: scale(0.97);
 }
 
 .server-browser__country-chip-label {
@@ -204,12 +211,28 @@
   font: inherit;
   cursor: pointer;
   transition:
-    background var(--fast) ease,
-    border-color var(--fast) ease;
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    transform var(--fast) var(--ease);
 }
 
 .server-rec-card:hover {
   background: var(--hover);
+}
+
+.server-rec-card:active {
+  transform: scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .server-browser__country-chip,
+  .server-rec-card {
+    transition: none;
+  }
+  .server-browser__country-chip:active,
+  .server-rec-card:active {
+    transform: none;
+  }
 }
 
 .server-rec-card.is-selected {

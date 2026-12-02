@@ -1,4 +1,5 @@
-import { useState, useEffect, createContext, useContext, ReactNode, useMemo } from 'react';
+import { Classes } from '@blueprintjs/core';
+import { useState, useEffect, useLayoutEffect, createContext, useContext, ReactNode, useMemo } from 'react';
 
 import { WindowSetDarkTheme, WindowSetLightTheme, WindowSetSystemDefaultTheme } from 'wails/runtime/runtime';
 
@@ -55,6 +56,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       }
     };
   }, [theme]);
+
+  // Blueprint mounts dialogs in portals outside the app container.
+  useLayoutEffect(() => {
+    document.body.classList.toggle(Classes.DARK, effectiveTheme === ThemeType.DARK);
+    return () => document.body.classList.remove(Classes.DARK);
+  }, [effectiveTheme]);
 
   const setTheme = (newTheme: ThemeType) => {
     setThemeState(newTheme);

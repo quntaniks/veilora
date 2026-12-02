@@ -148,6 +148,22 @@ Section
 
     ; Preserve an existing sign-in preference when upgrading from a portable copy.
     ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora"
+    ; Older builds registered Zen.exe with these two sign-in arguments.
+    ; Match the executable boundary so other programs named Zen are left alone.
+    ReadRegStr $1 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Zen"
+    StrLen $2 '\Zen.exe" --start --hidden'
+    StrCpy $3 $1 "" -$2
+    StrCmp $3 '\Zen.exe" --start --hidden' migrateZenStartup
+    StrLen $2 '\Zen.exe --start --hidden'
+    StrCpy $3 $1 "" -$2
+    StrCmp $3 '\Zen.exe --start --hidden' migrateZenStartup checkVeiloraStartup
+    migrateZenStartup:
+    ClearErrors
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora" '"$INSTDIR\${PRODUCT_EXECUTABLE}" --start --hidden'
+    IfErrors skipStartupMigration
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Zen"
+    Goto skipStartupMigration
+    checkVeiloraStartup:
     StrCmp $0 "" skipStartupMigration
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora" '"$INSTDIR\${PRODUCT_EXECUTABLE}" --start --hidden'
     skipStartupMigration:
@@ -157,6 +173,10 @@ SectionEnd
 
 Section "uninstall" 
     !insertmacro wails.setShellContext
+
+    ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora"
+    StrCmp $0 '"$INSTDIR\${PRODUCT_EXECUTABLE}" --start --hidden' 0 +2
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Veilora"
 
     ExecWait 'Taskkill /F /IM "${PRODUCT_EXECUTABLE}" /T' ; Kill the running application if any
 

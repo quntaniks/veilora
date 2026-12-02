@@ -12,6 +12,8 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
+var errVPNNeedsAdmin = errors.New("administrator privileges are required to configure the VPN network adapter. Quit Veilora from the system tray, reopen it with Run as administrator, then connect again")
+
 // VPNGetServers returns the VPNGate server list.
 // country: ISO-3166 code to filter (e.g. "JP"), empty for all.
 // autoRank: if true, sorted by computed score (speed/ping/uptime).
@@ -58,7 +60,7 @@ func (a *App) VPNEngineAvailability() []vpn.EngineAvailability {
 func (a *App) StartVPNFromTray() error {
 	<-a.startupDone
 	if !elevate.IsElevated() {
-		return errors.New("administrator privileges are required to configure the VPN network adapter. Please run Veilora as Administrator")
+		return errVPNNeedsAdmin
 	}
 	engines := a.vpnManager.AvailableEngines()
 	for _, engine := range []vpn.EngineType{vpn.EngineOpenVPN, vpn.EngineSoftEther} {
@@ -79,7 +81,7 @@ func (a *App) StartVPNFromTray() error {
 func (a *App) VPNConnectBest(country string, engine vpn.EngineType, killSwitch, dnsProtect bool) error {
 	<-a.startupDone
 	if !elevate.IsElevated() {
-		return errors.New("administrator privileges are required to configure the VPN network adapter. Please run Veilora as Administrator")
+		return errVPNNeedsAdmin
 	}
 	err := a.vpnManager.ConnectBest(country, engine, killSwitch, dnsProtect)
 	if err != nil {
@@ -92,7 +94,7 @@ func (a *App) VPNConnectBest(country string, engine vpn.EngineType, killSwitch, 
 func (a *App) VPNConnectToServer(hostName string, engine vpn.EngineType, killSwitch, dnsProtect bool) error {
 	<-a.startupDone
 	if !elevate.IsElevated() {
-		return errors.New("administrator privileges are required to configure the VPN network adapter. Please run Veilora as Administrator")
+		return errVPNNeedsAdmin
 	}
 	servers, err := a.vpnManager.GetServers("", false)
 	if err != nil {

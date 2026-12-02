@@ -188,6 +188,7 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
           activeCountryCode={vpnInfo.countryShort}
           activeHostName={vpnInfo.serverHostName}
           isConnected={isConnected}
+          isConnecting={isTransitioning && !isConnected && vpnState !== 'disconnecting'}
           onSelectServer={(s) => {
             setSelectedServer(s);
             setMapCountryFilter(s.countryShort?.trim().toUpperCase() ?? '');

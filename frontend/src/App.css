@@ -417,6 +417,8 @@
 .content.is-overview .content__body {
   padding: 0;
   overflow: hidden;
+  container-type: inline-size;
+  container-name: overview;
 }
 
 @media (max-width: 859px) {

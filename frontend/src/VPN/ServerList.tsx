@@ -135,7 +135,8 @@ export function ServerList({
       list = list.filter((s) => `${s.hostName} ${s.countryLong} ${s.countryShort} ${s.ip}`.toLowerCase().includes(q));
     }
     if (sortBy === 'ping') {
-      return [...list].sort((a, b) => (a.ping || 9999) - (b.ping || 9999));
+      const latency = (server: VPNServer) => (server.ping > 0 ? server.ping : Infinity);
+      return [...list].sort((a, b) => latency(a) - latency(b));
     }
     if (sortBy === 'speed') {
       return [...list].sort((a, b) => b.speed - a.speed);
@@ -268,7 +269,32 @@ export function ServerList({
           ) : visibleServers.length === 0 ? (
             <div className="vpn-table__state">
               <Icon icon="search" size={20} />
-              <span>{query || countryFilter ? 'No servers match your filters' : 'No servers available'}</span>
+              <span>
+                {favoritesOnly && favorites.length === 0
+                  ? 'Star a server to add it to Favorites.'
+                  : query.trim() || countryFilter || favoritesOnly
+                    ? 'No servers match your filters.'
+                    : 'The provider returned no servers.'}
+              </span>
+              {query.trim() || favoritesOnly ? (
+                <Button
+                  variant="outlined"
+                  onClick={() => {
+                    setQuery('');
+                    setFavoritesOnly(false);
+                  }}
+                >
+                  {countryFilter ? 'Show servers in this country' : 'Show all servers'}
+                </Button>
+              ) : countryFilter ? (
+                <Button variant="outlined" disabled={disabled} onClick={() => onCountryFilterChange('')}>
+                  Browse all countries
+                </Button>
+              ) : (
+                <Button variant="outlined" disabled={disabled} onClick={onRefresh}>
+                  {t('vpn.servers.refresh')}
+                </Button>
+              )}
             </div>
           ) : (
             pagedServers.map((s) => {

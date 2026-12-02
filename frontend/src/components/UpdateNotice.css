@@ -11,6 +11,23 @@
   flex-wrap: wrap;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .update-notice {
+    animation: update-notice-enter var(--moderate) var(--ease) both;
+  }
+}
+
+@keyframes update-notice-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 .update-notice__main {
   display: flex;
   flex-direction: column;

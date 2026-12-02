@@ -355,6 +355,28 @@ export function installDevWailsFixture(): void {
         },
         VPNProvisionSoftEther: async () => ({}),
         VPNInstallEngine: async () => {},
+        IsPortableInstall: async () => false,
+        UpdateGetStatus: async () => ({
+          state: 'idle',
+          currentVersion: 'v0.21.1',
+          releaseURL: 'https://github.com/quntaniks/veilora/releases',
+          noSelfUpdate: false,
+          isPortable: false,
+        }),
+        UpdateCheck: async () => ({
+          state: 'upToDate',
+          currentVersion: 'v0.21.1',
+          releaseURL: 'https://github.com/quntaniks/veilora/releases',
+          noSelfUpdate: false,
+          isPortable: false,
+        }),
+        UpdateDownload: async () => ({
+          state: 'ready',
+          currentVersion: 'v0.21.1',
+          noSelfUpdate: false,
+          isPortable: false,
+        }),
+        UpdateInstall: async () => {},
       },
     },
   };

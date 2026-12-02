@@ -29,6 +29,9 @@ func (m Manager) IsEnabled() (enabled bool, err error) {
 	}()
 
 	key, err := registry.OpenKey(registry.CURRENT_USER, regPath, registry.QUERY_VALUE)
+	if errors.Is(err, registry.ErrNotExist) {
+		return false, nil
+	}
 	if err != nil {
 		return false, fmt.Errorf("open registry key: %w", err)
 	}
@@ -82,18 +85,12 @@ func (m Manager) Enable() (err error) {
 		}
 	}()
 
-	if enabled, err := m.IsEnabled(); err != nil {
-		return fmt.Errorf("check enabled: %w", err)
-	} else if enabled {
-		return nil
-	}
-
 	execPath, err := getExecPath()
 	if err != nil {
 		return fmt.Errorf("get exec path: %w", err)
 	}
 
-	key, err := registry.OpenKey(registry.CURRENT_USER, regPath, registry.WRITE)
+	key, _, err := registry.CreateKey(registry.CURRENT_USER, regPath, registry.SET_VALUE)
 	if err != nil {
 		return fmt.Errorf("open registry key: %w", err)
 	}
