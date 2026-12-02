@@ -1,21 +1,19 @@
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from "@expo-google-fonts/inter";
+import { BottomSheetModalProvider } from "@gorhom/bottom-sheet";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { useColorScheme } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import { PaperProvider } from "react-native-paper";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { veiloraDarkTheme, veiloraLightTheme } from "@/constants/md3Theme";
 import { BlockerProvider } from "@/context/BlockerContext";
 import { VPNProvider } from "@/context/VPNContext";
+import { checkForAppUpdate } from "@/services/updateChecker";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,20 +28,13 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-  });
+  const scheme = useColorScheme();
+  const theme = scheme === "dark" ? veiloraDarkTheme : veiloraLightTheme;
 
   useEffect(() => {
-    if (fontsLoaded || fontError) {
-      SplashScreen.hideAsync();
-    }
-  }, [fontsLoaded, fontError]);
-
-  if (!fontsLoaded && !fontError) return null;
+    void SplashScreen.hideAsync();
+    void checkForAppUpdate({ notify: true, respectThrottle: true });
+  }, []);
 
   return (
     <SafeAreaProvider>
@@ -51,11 +42,15 @@ export default function RootLayout() {
         <QueryClientProvider client={queryClient}>
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
-              <VPNProvider>
-                <BlockerProvider>
-                  <RootLayoutNav />
-                </BlockerProvider>
-              </VPNProvider>
+              <PaperProvider theme={theme}>
+                <BottomSheetModalProvider>
+                  <VPNProvider>
+                    <BlockerProvider>
+                      <RootLayoutNav />
+                    </BlockerProvider>
+                  </VPNProvider>
+                </BottomSheetModalProvider>
+              </PaperProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>
         </QueryClientProvider>

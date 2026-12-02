@@ -1,39 +1,110 @@
+import { Ionicons } from "@expo/vector-icons";
+import {
+  BottomSheetBackdrop,
+  BottomSheetFlatList,
+  BottomSheetModal,
+} from "@gorhom/bottom-sheet";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
-import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
   BackHandler,
   FlatList,
   Keyboard,
-  Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
-  Text,
-  TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
+import {
+  ActivityIndicator,
+  Button,
+  Card,
+  Divider,
+  IconButton,
+  Searchbar,
+  SegmentedButtons,
+  Text,
+} from "react-native-paper";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CountryFlag } from "@/components/CountryFlag";
 import { VPNServer, useVPN } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
 
+const FAVORITE_STAR_COLOR = "#F59E0B";
+
+interface CountryGroupItem {
+  key: string;
+  countryCode: string;
+  countryName: string;
+  bestServer: VPNServer;
+  minPing: number;
+  servers: VPNServer[];
+  isCustom?: boolean;
+}
+
 function PingBadge({
   ping,
   colors,
 }: {
   ping: number;
-  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+  colors: ReturnType<typeof useColors>;
 }) {
+  const reducedMotion = useReducedMotion();
+  const pulse = useSharedValue(1);
+
+  useEffect(() => {
+    if (ping !== 0 || reducedMotion) {
+      pulse.value = 1;
+      return;
+    }
+    pulse.value = withRepeat(
+      withSequence(
+        withTiming(0.35, { duration: 550 }),
+        withTiming(1, { duration: 550 })
+      ),
+      -1,
+      false
+    );
+  }, [ping, reducedMotion, pulse]);
+
+  const pulseStyle = useAnimatedStyle(() => ({
+    opacity: pulse.value,
+  }));
+
+  if (ping === 0) {
+    return (
+      <Animated.View style={[styles.pingBadge, { backgroundColor: colors.secondary }, pulseStyle]}>
+        <Text variant="labelMedium" style={[styles.pingText, { color: colors.mutedForeground }]}>
+          …
+        </Text>
+      </Animated.View>
+    );
+  }
+
+  if (ping < 0) {
+    return (
+      <View style={[styles.pingBadge, { backgroundColor: colors.secondary }]}>
+        <Text variant="labelMedium" style={[styles.pingText, { color: colors.mutedForeground }]}>
+          —
+        </Text>
+      </View>
+    );
+  }
+
   const color =
     ping < 80
       ? colors.connected
@@ -42,75 +113,113 @@ function PingBadge({
       : colors.disconnected;
 
   return (
-    <View style={[styles.pingBadge, { backgroundColor: color + "18" }]}>
-      <Text style={[styles.pingText, { color }]}>{ping} ms</Text>
+    <View style={[styles.pingBadge, { backgroundColor: color + "1A" }]}>
+      <Text variant="labelMedium" style={[styles.pingText, { color }]}>
+        {ping} ms
+      </Text>
     </View>
   );
 }
 
-function ServerRow({
-  server,
-  isSelected,
-  onPress,
+function CountrySkeletonList({
   colors,
 }: {
-  server: VPNServer;
-  isSelected: boolean;
-  onPress: () => void;
-  colors: ReturnType<typeof import("@/hooks/useColors").useColors>;
+  colors: ReturnType<typeof useColors>;
 }) {
+  const reducedMotion = useReducedMotion();
+  const shimmer = useSharedValue(0.85);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      shimmer.value = 0.65;
+      return;
+    }
+    shimmer.value = withRepeat(
+      withSequence(
+        withTiming(0.38, { duration: 600 }),
+        withTiming(0.85, { duration: 600 })
+      ),
+      -1,
+      false
+    );
+  }, [reducedMotion, shimmer]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    opacity: shimmer.value,
+  }));
+
+  return (
+    <View style={styles.skeletonList}>
+      {[0, 1, 2, 3, 4, 5].map((idx) => (
+        <Card
+          key={idx}
+          mode="contained"
+          style={[styles.countryCard, { backgroundColor: colors.card }]}
+        >
+          <Animated.View style={[styles.skeletonRow, animStyle]}>
+            <View style={[styles.skeletonFlag, { backgroundColor: colors.secondary }]} />
+            <View style={styles.skeletonTextCol}>
+              <View style={[styles.skeletonTitle, { backgroundColor: colors.secondary }]} />
+              <View style={[styles.skeletonSub, { backgroundColor: colors.secondary }]} />
+            </View>
+            <View style={[styles.skeletonPill, { backgroundColor: colors.secondary }]} />
+          </Animated.View>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
+function FavoriteStarButton({
+  isFavorite,
+  disabled,
+  label,
+  onToggle,
+}: {
+  isFavorite: boolean;
+  disabled: boolean;
+  label: string;
+  onToggle: () => void;
+}) {
+  const colors = useColors();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(1);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      scale.value = 1;
+      return;
+    }
+    scale.value = isFavorite ? 1.18 : 1;
+    if (isFavorite) {
+      scale.value = withSpring(1, { damping: 12, stiffness: 320 });
+    }
+  }, [isFavorite, reducedMotion, scale]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: scale.value }],
+  }));
+
   return (
     <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityState={isSelected ? { selected: true } : {}}
-      accessibilityLabel={server.custom ? `Custom server, ${server.hostName}` : `${server.countryLong}, ${server.operator || server.hostName}, ping ${server.ping} milliseconds, speed ${server.speedMbps} megabits per second.${
-        isSelected ? " Currently selected." : ""
-      }`}
-      style={({ pressed }) => [
-        styles.serverRow,
-        { flex: 1 },
-        {
-          backgroundColor: isSelected ? colors.primary + "12" : colors.card,
-          opacity: pressed ? 0.65 : 1,
-        },
-      ]}
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        onToggle();
+      }}
+      disabled={disabled}
+      android_ripple={{ color: FAVORITE_STAR_COLOR + "30", borderless: true, radius: 22 }}
+      accessibilityRole="togglebutton"
+      accessibilityState={{ checked: isFavorite, disabled }}
+      accessibilityLabel={label}
+      style={styles.starButton}
     >
-      <CountryFlag
-        code={server.countryShort}
-        width={32}
-        height={22}
-        borderRadius={4}
-      />
-
-      <View style={styles.serverInfo}>
-        <Text
-          style={[styles.countryName, { color: colors.foreground }]}
-          numberOfLines={1}
-        >
-          {server.custom ? server.hostName : server.countryLong}
-        </Text>
-        <Text
-          style={[styles.operatorDetail, { color: colors.mutedForeground }]}
-          numberOfLines={1}
-        >
-          {server.hostName ? server.hostName.split(".")[0].toUpperCase() : server.ip} · {server.speedMbps} Mbps
-        </Text>
-      </View>
-
-      <View style={styles.serverRight}>
-        {!server.custom && <PingBadge ping={server.ping} colors={colors} />}
-        {isSelected ? (
-          <Feather
-            name="check"
-            size={18}
-            color={colors.primary}
-            style={styles.checkIcon}
-          />
-        ) : (
-          <View style={styles.checkPlaceholder} />
-        )}
-      </View>
+      <Animated.View style={animStyle}>
+        <Ionicons
+          name={isFavorite ? "star" : "star-outline"}
+          size={21}
+          color={isFavorite ? FAVORITE_STAR_COLOR : colors.mutedForeground}
+        />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -121,24 +230,42 @@ export default function ServersScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ returnTo?: string }>();
   const isPickerMode = params?.returnTo === "vpn";
-  const { width: windowWidth } = useWindowDimensions();
 
   const {
+    status,
     servers,
-    availableCountries,
     loadingServers,
     serverRefreshError,
     selectedServer,
     selectServer,
+    connect,
+    switchServer,
     addCustomServer,
     refreshServers,
+    probeCountryServers,
     serverSearchQuery,
     setServerSearchQuery,
   } = useVPN();
 
-  const serverList = useRef<FlatList<VPNServer>>(null);
+  const sheetRef = useRef<BottomSheetModal>(null);
+  const snapPoints = useMemo(() => ["62%", "88%"], []);
+
   const [favoriteIds, setFavoriteIds] = useState<string[] | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [activeCountryKey, setActiveCountryKey] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const [skeletonHold, setSkeletonHold] = useState(false);
+
+  // Enforce a researched minimum 650ms skeleton hold so refreshes never flicker abruptly
+  useEffect(() => {
+    if (!loadingServers) return;
+    setSkeletonHold(true);
+    const timer = setTimeout(() => setSkeletonHold(false), 650);
+    return () => clearTimeout(timer);
+  }, [loadingServers]);
+
+  const showSkeleton = loadingServers || skeletonHold;
 
   useEffect(() => {
     AsyncStorage.getItem("@vpn/favorite_server_ids")
@@ -155,12 +282,6 @@ export default function ServersScreen() {
     }
   }, [favoriteIds]);
 
-  const [countryFilter, setCountryFilter] = useState<string | null>(null);
-  const [countryPickerVisible, setCountryPickerVisible] = useState(false);
-  const [countrySearchText, setCountrySearchText] = useState("");
-  const [importing, setImporting] = useState(false);
-  const [keyboardVisible, setKeyboardVisible] = useState(false);
-
   useEffect(() => {
     const showSub = Keyboard.addListener("keyboardDidShow", () => setKeyboardVisible(true));
     const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardVisible(false));
@@ -170,11 +291,14 @@ export default function ServersScreen() {
     };
   }, []);
 
-  // Handle Android Back: dismiss keyboard first, or return to VPN if in picker mode
   useEffect(() => {
     const onBackPress = () => {
       if (keyboardVisible) {
         Keyboard.dismiss();
+        return true;
+      }
+      if (activeCountryKey) {
+        sheetRef.current?.dismiss();
         return true;
       }
       if (isPickerMode) {
@@ -185,56 +309,129 @@ export default function ServersScreen() {
     };
     const sub = BackHandler.addEventListener("hardwareBackPress", onBackPress);
     return () => sub.remove();
-  }, [keyboardVisible, isPickerMode, router]);
+  }, [keyboardVisible, activeCountryKey, isPickerMode, router]);
 
-  const filtered = useMemo(() => {
+  const countries = useMemo<CountryGroupItem[]>(() => {
     const query = serverSearchQuery.trim().toLowerCase();
-    return servers.filter((server) => {
+    const filtered = servers.filter((server) => {
       if (favoritesOnly && !favoriteIds?.includes(server.id)) return false;
-      if (countryFilter && server.countryShort.toUpperCase() !== countryFilter) return false;
-      return !query || [
-        server.countryLong,
-        server.countryShort,
-        server.operator,
-        server.hostName,
-        server.ip,
-      ].some((value) => value.toLowerCase().includes(query));
+      return (
+        !query ||
+        [
+          server.countryLong,
+          server.countryShort,
+          server.operator,
+          server.hostName,
+          server.ip,
+        ].some((value) => value.toLowerCase().includes(query))
+      );
     });
-  }, [servers, serverSearchQuery, countryFilter, favoritesOnly, favoriteIds]);
 
-  const handleSelect = (server: VPNServer) => {
-    Haptics.selectionAsync();
+    const map = new Map<string, VPNServer[]>();
+    for (const srv of filtered) {
+      const key = srv.custom
+        ? "__CUSTOM__"
+        : (srv.countryShort || srv.countryLong || "OTHER").toUpperCase();
+      const list = map.get(key);
+      if (list) list.push(srv);
+      else map.set(key, [srv]);
+    }
+
+    const out: CountryGroupItem[] = [];
+    for (const [key, list] of map.entries()) {
+      const sorted = [...list].sort((a, b) => {
+        const aReach = a.ping > 0;
+        const bReach = b.ping > 0;
+        if (aReach !== bReach) return aReach ? -1 : 1;
+        if (aReach && bReach && a.ping !== b.ping) return a.ping - b.ping;
+        if (a.ping === 0 && b.ping < 0) return -1;
+        if (b.ping === 0 && a.ping < 0) return 1;
+        return b.score - a.score;
+      });
+      const best = sorted[0];
+      const isCustom = key === "__CUSTOM__";
+      out.push({
+        key,
+        countryCode: isCustom ? "" : best.countryShort || key,
+        countryName: isCustom ? "Custom Profiles" : best.countryLong || key,
+        bestServer: best,
+        minPing: best.ping,
+        servers: sorted,
+        isCustom,
+      });
+    }
+
+    return out.sort((a, b) => {
+      if (a.isCustom !== b.isCustom) return a.isCustom ? -1 : 1;
+      const aReach = a.minPing > 0;
+      const bReach = b.minPing > 0;
+      if (aReach !== bReach) return aReach ? -1 : 1;
+      if (aReach && bReach && a.minPing !== b.minPing) {
+        return a.minPing - b.minPing;
+      }
+      return b.servers.length - a.servers.length;
+    });
+  }, [servers, serverSearchQuery, favoritesOnly, favoriteIds]);
+
+  const activeCountry = useMemo(
+    () => countries.find((c) => c.key === activeCountryKey) ?? null,
+    [countries, activeCountryKey]
+  );
+
+  const connectAndReturn = (server: VPNServer) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    sheetRef.current?.dismiss();
     selectServer(server);
+    if (status === "connected" || status === "connecting") {
+      void switchServer(server);
+    } else {
+      void connect(server);
+    }
     if (isPickerMode) {
-      // Return to VPN home screen with choice ready
       router.back();
+    } else {
+      router.navigate("/");
     }
   };
 
-  // Filter countries for modal search
-  const filteredCountries = useMemo(() => {
-    if (!countrySearchText.trim()) return availableCountries;
-    const q = countrySearchText.trim().toLowerCase();
-    return availableCountries.filter(
-      (c) =>
-        c.countryName.toLowerCase().includes(q) ||
-        c.countryCode.toLowerCase().includes(q)
-    );
-  }, [availableCountries, countrySearchText]);
-
-  const openCountryPicker = () => {
-    setCountrySearchText("");
-    setCountryPickerVisible(true);
-  };
-
-  const countryFilterName = availableCountries.find((country) => country.countryCode === countryFilter)?.countryName;
-
-  const handleCountrySelect = (code: string | null) => {
-    setCountryFilter(code);
-    setCountryPickerVisible(false);
+  const openCountrySheet = (key: string) => {
+    Haptics.selectionAsync();
     Keyboard.dismiss();
-    serverList.current?.scrollToOffset({ offset: 0, animated: false });
+    setActiveCountryKey(key);
+    requestAnimationFrame(() => {
+      sheetRef.current?.present();
+    });
+    void probeCountryServers(key);
   };
+
+  useEffect(() => {
+    if (!activeCountryKey) return;
+    const id = requestAnimationFrame(() => {
+      sheetRef.current?.present();
+    });
+    return () => cancelAnimationFrame(id);
+  }, [activeCountryKey]);
+
+  const toggleFavorite = (serverId: string) => {
+    setFavoriteIds((ids) => {
+      if (!ids) return ids;
+      return ids.includes(serverId)
+        ? ids.filter((id) => id !== serverId)
+        : [...ids, serverId];
+    });
+  };
+
+  const renderBackdrop = useCallback(
+    (props: any) => (
+      <BottomSheetBackdrop
+        {...props}
+        appearsOnIndex={0}
+        disappearsOnIndex={-1}
+        pressBehavior="close"
+      />
+    ),
+    []
+  );
 
   const importProfile = async () => {
     setImporting(true);
@@ -273,7 +470,6 @@ export default function ServersScreen() {
         custom: true,
         ovpnConfigBase64,
       });
-      handleCountrySelect(null);
       setServerSearchQuery("");
     } catch (error) {
       Alert.alert("Could not add server", error instanceof Error ? error.message : "Try again.");
@@ -285,666 +481,585 @@ export default function ServersScreen() {
     }
   };
 
-  const topInset = Platform.OS === "web" ? 24 : insets.top;
-  const bottomInset = Platform.OS === "web" ? 32 : insets.bottom;
-
-  const isTablet = windowWidth >= 600;
-  const containerStyle = isTablet
-    ? { maxWidth: 540, alignSelf: "center" as const, width: "100%" as const }
-    : {};
-
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.headerArea, containerStyle, { paddingTop: topInset + 12 }]}>
+      <View style={[styles.headerArea, { paddingTop: insets.top + 18 }]}>
         <View style={styles.titleRow}>
-          <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <View style={styles.titleLeft}>
             {isPickerMode && (
-              <Pressable
+              <IconButton
+                icon="arrow-left"
+                size={22}
+                iconColor={colors.foreground}
                 onPress={() => router.back()}
-                style={styles.backButton}
-                hitSlop={12}
-                accessibilityRole="button"
                 accessibilityLabel="Go back to VPN"
-              >
-                <Feather name="arrow-left" size={22} color={colors.foreground} />
-              </Pressable>
+                style={styles.backButton}
+              />
             )}
-            <View>
-              <Text style={[styles.largeTitle, { color: colors.foreground }]}>
-                {isPickerMode ? "Select Server" : "Servers"}
-              </Text>
-              <Text style={[styles.subheadline, { color: colors.mutedForeground }]}>
-                {loadingServers
-                  ? "Refreshing server list..."
-                  : `${filtered.length} ${filtered.length === 1 ? "server" : "servers"} available`}
+            <View style={{ flex: 1 }}>
+              <Text variant="headlineMedium" style={{ color: colors.foreground, fontWeight: "700" }}>
+                {isPickerMode ? "Select Location" : "Locations"}
               </Text>
             </View>
           </View>
 
-          <Pressable
-            onPress={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-              refreshServers();
-            }}
-            disabled={loadingServers}
-            style={({ pressed }) => [
-              styles.refreshButton,
-              { opacity: pressed ? 0.6 : 1 },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Refresh server list"
-          >
-            {loadingServers ? (
+          {loadingServers ? (
+            <View style={styles.refreshLoader}>
               <ActivityIndicator size="small" color={colors.primary} />
-            ) : (
-              <Feather name="refresh-cw" size={18} color={colors.primary} />
-            )}
-          </Pressable>
-        </View>
-
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-          <Pressable
-            onPress={importProfile}
-            disabled={importing}
-            accessibilityRole="button"
-            style={[styles.countryTogglePill, { alignSelf: "flex-start", borderColor: colors.border }]}
-          >
-            <Feather name="plus" size={18} color={colors.primary} />
-            <Text style={{ color: colors.foreground }}>{importing ? "Importing profile�" : "Add server"}</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setFavoritesOnly((current) => !current);
-              serverList.current?.scrollToOffset({ offset: 0, animated: false });
-            }}
-            accessibilityRole="togglebutton"
-            accessibilityState={{ checked: favoritesOnly }}
-            style={[styles.countryTogglePill, { borderColor: colors.border, backgroundColor: favoritesOnly ? colors.primary + "18" : colors.card }]}
-          >
-            <Feather name="star" size={18} color={colors.primary} />
-            <Text style={{ color: colors.foreground }}>Favorites</Text>
-          </Pressable>
-        </View>
-
-        {/* Refresh Error Banner */}
-        {serverRefreshError && (
-          <View
-            style={[
-              styles.errorBanner,
-              { backgroundColor: colors.connecting + "15", borderColor: colors.connecting + "40" },
-            ]}
-          >
-            <Feather name="alert-triangle" size={16} color={colors.connecting} />
-            <Text style={[styles.errorText, { color: colors.foreground }]}>
-              {serverRefreshError}
-            </Text>
-            <Pressable
-              onPress={refreshServers}
-              style={[styles.retryButton, { backgroundColor: colors.connecting }]}
-            >
-              <Text style={styles.retryButtonText}>Retry</Text>
-            </Pressable>
-          </View>
-        )}
-
-        <View style={styles.countryToggleRowContainer}>
-          <ScrollView
-            horizontal={true}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.countryToggleRow}
-          >
-            {availableCountries.slice(0, 7).map((c) => {
-              const isSelected = countryFilter === c.countryCode;
-              return (
-                <Pressable
-                  key={c.countryCode}
-                  onPress={() => {
-                    Haptics.selectionAsync();
-                    handleCountrySelect(c.countryCode);
-                  }}
-                  style={[
-                    styles.countryTogglePill,
-                    {
-                      backgroundColor: isSelected ? colors.primary : colors.card,
-                      borderColor: isSelected ? colors.primary : colors.border,
-                    },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  accessibilityLabel={`Filter servers by ${c.countryName}`}
-                >
-                  <CountryFlag code={c.countryCode} width={18} height={12} borderRadius={2} />
-                  <Text
-                    style={[
-                      styles.countryTogglePillText,
-                      {
-                        color: isSelected ? colors.primaryForeground : colors.foreground,
-                        fontFamily: isSelected ? "Inter_600SemiBold" : "Inter_500Medium",
-                      },
-                    ]}
-                  >
-                    {c.countryName}
-                  </Text>
-                </Pressable>
-              );
-            })}
-
-            <Pressable
-              onPress={openCountryPicker}
-              style={[
-                styles.countryTogglePill,
-                styles.moreCountriesPill,
-                { backgroundColor: colors.secondary, borderColor: colors.border },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel="Browse country filters"
-            >
-              <Feather name="globe" size={13} color={colors.primary} />
-              <Text style={[styles.countryTogglePillText, { color: colors.foreground, fontFamily: "Inter_600SemiBold" }]}>
-                Browse countries ({availableCountries.length})
-              </Text>
-            </Pressable>
-          </ScrollView>
-        </View>
-
-        {countryFilter && (
-          <Pressable
-            onPress={() => handleCountrySelect(null)}
-            accessibilityRole="button"
-            accessibilityLabel={`Clear country filter: ${countryFilterName ?? countryFilter}`}
-            style={[styles.countryTogglePill, { borderColor: colors.border, marginBottom: 8, alignSelf: "flex-start", maxWidth: "100%" }]}
-          >
-            <Text style={{ flexShrink: 1, color: colors.foreground }}>
-              {countryFilterName ?? countryFilter} � Show all servers
-            </Text>
-            <Feather name="x" size={16} color={colors.foreground} />
-          </Pressable>
-        )}
-
-        {/* Persistent Search Bar */}
-        <View style={[styles.searchBar, { backgroundColor: colors.secondary }]}>
-          <Feather name="search" size={16} color={colors.mutedForeground} />
-          <TextInput
-            value={serverSearchQuery}
-            onChangeText={setServerSearchQuery}
-            placeholder="Search by country, operator, or IP..."
-            placeholderTextColor={colors.mutedForeground}
-            style={[styles.searchInput, { color: colors.foreground }]}
-            clearButtonMode="while-editing"
-            autoCorrect={false}
-            accessibilityLabel="Search servers"
-          />
-          {serverSearchQuery.length > 0 && (
-            <Pressable
-              onPress={() => setServerSearchQuery("")}
-              hitSlop={10}
-              accessibilityLabel="Clear search text"
-            >
-              <Feather name="x" size={16} color={colors.mutedForeground} />
-            </Pressable>
+            </View>
+          ) : (
+            <IconButton
+              icon="refresh"
+              size={22}
+              iconColor={colors.primary}
+              onPress={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                refreshServers();
+              }}
+              accessibilityLabel="Refresh server list"
+            />
           )}
         </View>
+
+        <View style={styles.controlsRow}>
+          <View style={{ flex: 1 }}>
+            <SegmentedButtons
+              value={favoritesOnly ? "fav" : "all"}
+              onValueChange={(next) => setFavoritesOnly(next === "fav")}
+              density="small"
+              buttons={[
+                { value: "all", label: "All Countries" },
+                { value: "fav", label: "Favorites" },
+              ]}
+            />
+          </View>
+          <Button
+            mode="contained"
+            icon="plus"
+            compact
+            onPress={importProfile}
+            disabled={importing}
+            buttonColor={colors.card}
+            textColor={colors.foreground}
+          >
+            {importing ? "Importing…" : "Import"}
+          </Button>
+        </View>
+
+        {serverRefreshError && (
+          <Card
+            mode="contained"
+            style={[
+              styles.errorCard,
+              { backgroundColor: colors.connecting + "1A" },
+            ]}
+          >
+            <View style={styles.errorRow}>
+              <Ionicons name="warning-outline" size={18} color={colors.connecting} />
+              <Text
+                variant="bodySmall"
+                style={{ flex: 1, color: colors.foreground }}
+                numberOfLines={2}
+              >
+                {serverRefreshError}
+              </Text>
+              <Button
+                mode="contained"
+                compact
+                buttonColor={colors.connecting}
+                textColor="#FFFFFF"
+                onPress={refreshServers}
+              >
+                Retry
+              </Button>
+            </View>
+          </Card>
+        )}
+
+        <Searchbar
+          placeholder="Search countries or servers…"
+          onChangeText={setServerSearchQuery}
+          value={serverSearchQuery}
+          style={[
+            styles.searchBar,
+            { backgroundColor: colors.card },
+          ]}
+          inputStyle={styles.searchInput}
+          elevation={0}
+          accessibilityLabel="Search countries or servers"
+        />
       </View>
 
-      {/* Server List */}
+      {showSkeleton && countries.length === 0 ? (
+        <View style={{ paddingHorizontal: 20, paddingTop: 4 }}>
+          <CountrySkeletonList colors={colors} />
+        </View>
+      ) : (
       <FlatList
-        ref={serverList}
-        data={filtered}
-        keyExtractor={(item) => item.id}
+        data={showSkeleton ? [] : countries}
+        keyExtractor={(item) => item.key}
         contentContainerStyle={[
           styles.listContent,
-          containerStyle,
           {
-            paddingBottom: bottomInset + 84,
+            paddingBottom: insets.bottom + 96,
             paddingTop: 4,
           },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        ItemSeparatorComponent={() => (
-          <View
-            style={[
-              styles.rowSeparator,
-              { backgroundColor: colors.border },
-            ]}
-          />
-        )}
-        renderItem={({ item, index }) => {
-          const isSelected = selectedServer?.id === item.id;
-          const isFavorite = favoriteIds?.includes(item.id) ?? false;
-          const isFirst = index === 0;
-          const isLast = index === filtered.length - 1;
-
+        renderItem={({ item }) => {
+          const hasSelectedInCountry = item.servers.some((s) => s.id === selectedServer?.id);
           return (
-            <View
+            <Card
+              mode="contained"
               style={[
-                styles.itemWrapper,
-                isFirst && styles.firstItem,
-                isLast && styles.lastItem,
-                { backgroundColor: colors.card, flexDirection: "row", alignItems: "center" },
+                styles.countryCard,
+                {
+                  backgroundColor: hasSelectedInCountry ? colors.activeCardBg : colors.card,
+                },
               ]}
             >
-              <ServerRow
-                server={item}
-                isSelected={isSelected}
-                onPress={() => handleSelect(item)}
-                colors={colors}
-              />
-              <Pressable
-                onPress={() => setFavoriteIds((ids) => {
-                  if (!ids) return ids;
-                  return ids.includes(item.id) ? ids.filter((id) => id !== item.id) : [...ids, item.id];
-                })}
-                disabled={!favoriteIds}
-                accessibilityRole="togglebutton"
-                accessibilityState={{ checked: isFavorite, disabled: !favoriteIds }}
-                accessibilityLabel={`${isFavorite ? "Remove favorite" : "Add favorite"}: ${item.hostName || item.ip}`}
-                style={{ minWidth: 48, minHeight: 48, alignItems: "center", justifyContent: "center" }}
-              >
-                <Text style={{ fontSize: 23, color: isFavorite ? colors.primary : colors.mutedForeground }}>
-                  {isFavorite ? "\u2605" : "\u2606"}
-                </Text>
-              </Pressable>
-            </View>
-          );
-        }}
-        ListEmptyComponent={() => (
-          <View style={styles.emptyContainer}>
-            <Feather name="search" size={36} color={colors.mutedForeground} style={{ marginBottom: 12 }} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-              {favoritesOnly ? "No favorites match this list" : "No servers match your search"}
-            </Text>
-            <Text style={[styles.emptySubtitle, { color: colors.mutedForeground }]}>
-              {favoritesOnly ? "Star a server to save it. Provider favorites appear when available." : "Try searching for a different country name or clear the filter."}
-            </Text>
-            {serverSearchQuery.length > 0 && (
-              <Pressable
-                onPress={() => setServerSearchQuery("")}
-                style={[styles.clearSearchButton, { backgroundColor: colors.secondary }]}
-              >
-                <Text style={[styles.clearSearchText, { color: colors.foreground }]}>
-                  Clear search
-                </Text>
-              </Pressable>
-            )}
-          </View>
-        )}
-      />
-      {/* DYNAMIC COUNTRY PICKER MODAL */}
-      <Modal
-        visible={countryPickerVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setCountryPickerVisible(false)}
-      >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setCountryPickerVisible(false)}
-        >
-          <View
-            style={[
-              styles.countryModalCard,
-              { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-            onStartShouldSetResponder={() => true}
-          >
-            <View style={styles.modalHeaderRow}>
-              <View>
-                <Text style={[styles.modalTitle, { color: colors.foreground }]}>
-                  Filter by country
-                </Text>
-                <Text style={[styles.modalSubtitle, { color: colors.mutedForeground }]}>
-                  {availableCountries.length} countries available
-                </Text>
-              </View>
-              <Pressable
-                onPress={() => setCountryPickerVisible(false)}
-                hitSlop={12}
-                accessibilityLabel="Close country selector"
-              >
-                <Feather name="x" size={20} color={colors.mutedForeground} />
-              </Pressable>
-            </View>
-
-            {/* Search Country Input */}
-            <View style={[styles.modalSearchBar, { backgroundColor: colors.secondary }]}>
-              <Feather name="search" size={15} color={colors.mutedForeground} />
-              <TextInput
-                value={countrySearchText}
-                onChangeText={setCountrySearchText}
-                placeholder="Search countries..."
-                placeholderTextColor={colors.mutedForeground}
-                style={[styles.modalSearchInput, { color: colors.foreground }]}
-                clearButtonMode="while-editing"
-                autoCorrect={false}
-              />
-              {countrySearchText.length > 0 && (
-                <Pressable onPress={() => setCountrySearchText("")} hitSlop={8}>
-                  <Feather name="x" size={14} color={colors.mutedForeground} />
-                </Pressable>
-              )}
-            </View>
-
-            {/* Country List */}
-            <FlatList
-              data={filteredCountries}
-              keyboardShouldPersistTaps="handled"
-              ListEmptyComponent={
-                <View style={{ padding: 16 }}>
-                  <Text style={{ color: colors.foreground }}>
-                    {loadingServers ? "Loading countries�" : countrySearchText.trim() ? "No matching countries" : serverRefreshError || "No countries available"}
-                  </Text>
-                  {!loadingServers && !availableCountries.length && (
-                    <Pressable accessibilityRole="button" onPress={refreshServers} style={{ minHeight: 48, justifyContent: "center" }}>
-                      <Text style={{ color: colors.primary }}>Retry</Text>
-                    </Pressable>
-                  )}
-                </View>
-              }
-              keyExtractor={(item) => item.countryCode}
-              style={{ maxHeight: 340 }}
-              showsVerticalScrollIndicator={false}
-              ItemSeparatorComponent={() => (
-                <View style={[styles.modalListDivider, { backgroundColor: colors.border }]} />
-              )}
-              renderItem={({ item }) => {
-                const isSelected = countryFilter === item.countryCode;
-                return (
-                  <Pressable
-                    onPress={() => {
-                      Haptics.selectionAsync();
-                      handleCountrySelect(item.countryCode);
-                    }}
-                    style={({ pressed }) => [
-                      styles.countryItemRow,
-                      {
-                        backgroundColor: isSelected ? colors.primary + "12" : "transparent",
-                        opacity: pressed ? 0.7 : 1,
-                      },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: isSelected }}
-                    accessibilityLabel={`${item.countryName}, ${item.serverCount} servers available`}
-                  >
-                    <CountryFlag code={item.countryCode} width={30} height={20} borderRadius={3} />
-                    <View style={styles.countryItemTextCol}>
-                      <Text style={[styles.countryItemName, { color: colors.foreground }]}>
+              <View style={styles.countryRow}>
+                <Pressable
+                  onPress={() => connectAndReturn(item.bestServer)}
+                  android_ripple={{ color: colors.primary + "1F" }}
+                  style={styles.countryTapArea}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Connect to fastest server in ${item.countryName}, ${item.servers.length} servers, best ping ${item.minPing} milliseconds`}
+                >
+                  <CountryFlag
+                    code={item.countryCode}
+                    width={32}
+                    height={22}
+                    borderRadius={4}
+                  />
+                  <View style={styles.countryInfo}>
+                    <View style={styles.countryTitleRow}>
+                      <Text
+                        variant="titleMedium"
+                        style={{
+                          color: hasSelectedInCountry ? colors.primary : colors.foreground,
+                          fontWeight: hasSelectedInCountry ? "700" : "600",
+                        }}
+                        numberOfLines={1}
+                      >
                         {item.countryName}
                       </Text>
-                      <Text style={[styles.countryItemDetail, { color: colors.mutedForeground }]}>
-                        {item.serverCount} {item.serverCount === 1 ? "server" : "servers"} · best ping {item.minPing} ms
-                      </Text>
+                      {hasSelectedInCountry && (
+                        <View style={[styles.activeDot, { backgroundColor: colors.primary }]} />
+                      )}
                     </View>
-                    {isSelected && (
-                      <Feather name="check" size={18} color={colors.primary} />
-                    )}
-                  </Pressable>
+                    <Text
+                      variant="bodySmall"
+                      style={{ color: colors.mutedForeground, marginTop: 1 }}
+                      numberOfLines={1}
+                    >
+                      {item.servers.length} {item.servers.length === 1 ? "server" : "servers"}
+                      {!item.isCustom ? ` · best ${item.bestServer.speedMbps} Mbps` : ""}
+                    </Text>
+                  </View>
+                  {!item.isCustom && <PingBadge ping={item.minPing} colors={colors} />}
+                </Pressable>
+
+                <View style={[styles.chevronDivider, { backgroundColor: colors.border }]} />
+
+                <IconButton
+                  icon="chevron-up"
+                  size={20}
+                  iconColor={hasSelectedInCountry ? colors.primary : colors.mutedForeground}
+                  onPress={() => openCountrySheet(item.key)}
+                  accessibilityLabel={`Browse ${item.servers.length} servers in ${item.countryName}`}
+                  style={styles.chevronBtn}
+                />
+              </View>
+            </Card>
+          );
+        }}
+        ListEmptyComponent={() =>
+          showSkeleton ? (
+            <CountrySkeletonList colors={colors} />
+          ) : (
+            <View style={styles.emptyContainer}>
+              <Ionicons
+                name="search-outline"
+                size={34}
+                color={colors.mutedForeground}
+                style={{ marginBottom: 12 }}
+              />
+              <Text variant="titleMedium" style={{ color: colors.foreground, textAlign: "center" }}>
+                {favoritesOnly ? "No favorite servers yet" : "No countries match your search"}
+              </Text>
+              <Text
+                variant="bodyMedium"
+                style={{
+                  color: colors.mutedForeground,
+                  textAlign: "center",
+                  marginTop: 6,
+                  marginBottom: 16,
+                }}
+              >
+                {favoritesOnly
+                  ? "Open any country and tap the star on a server to save it here."
+                  : "Try searching for a different country or clear the search text."}
+              </Text>
+              {serverSearchQuery.length > 0 && (
+                <Button
+                  mode="contained-tonal"
+                  onPress={() => setServerSearchQuery("")}
+                >
+                  Clear search
+                </Button>
+              )}
+            </View>
+          )
+        }
+      />
+      )}
+
+      <BottomSheetModal
+        ref={sheetRef}
+        snapPoints={snapPoints}
+        enableDynamicSizing={false}
+        enablePanDownToClose
+        onDismiss={() => setActiveCountryKey(null)}
+        backdropComponent={renderBackdrop}
+        backgroundStyle={{
+          backgroundColor: colors.card,
+          borderTopLeftRadius: 24,
+          borderTopRightRadius: 24,
+        }}
+        handleIndicatorStyle={{ backgroundColor: colors.border, width: 36, height: 4 }}
+      >
+        {activeCountry && (
+          <View style={styles.sheetRoot}>
+            <View style={styles.sheetHeader}>
+              <View style={styles.sheetHeaderLeft}>
+                <CountryFlag
+                  code={activeCountry.countryCode}
+                  width={30}
+                  height={20}
+                  borderRadius={4}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text variant="titleMedium" style={{ color: colors.foreground, fontWeight: "700" }} numberOfLines={1}>
+                    {activeCountry.countryName}
+                  </Text>
+                  <Text variant="bodySmall" style={{ color: colors.mutedForeground }}>
+                    {activeCountry.servers.length} {activeCountry.servers.length === 1 ? "server" : "servers"} available
+                  </Text>
+                </View>
+              </View>
+              <IconButton
+                icon="chevron-down"
+                size={22}
+                iconColor={colors.foreground}
+                onPress={() => sheetRef.current?.dismiss()}
+                accessibilityLabel="Close country servers"
+                style={{ backgroundColor: colors.secondary }}
+              />
+            </View>
+            <Divider />
+
+            <BottomSheetFlatList
+              data={activeCountry.servers}
+              keyExtractor={(srv: VPNServer) => srv.id}
+              contentContainerStyle={{ paddingBottom: insets.bottom + 20 }}
+              showsVerticalScrollIndicator={false}
+              ItemSeparatorComponent={() => <Divider />}
+              renderItem={({ item: srv }: { item: VPNServer }) => {
+                const isSelected = selectedServer?.id === srv.id;
+                const isFav = favoriteIds?.includes(srv.id) ?? false;
+                const label = srv.hostName
+                  ? srv.hostName.split(".")[0].toUpperCase()
+                  : srv.ip;
+
+                return (
+                  <View
+                    style={[
+                      styles.subServerRow,
+                      isSelected ? [styles.subServerRowSelected, { backgroundColor: colors.activeCardBg }] : null,
+                    ]}
+                  >
+                    <Pressable
+                      onPress={() => connectAndReturn(srv)}
+                      android_ripple={{ color: colors.primary + "1F" }}
+                      style={styles.subServerTap}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: isSelected }}
+                      accessibilityLabel={`Connect to ${label}, ${srv.speedMbps} Mbps, ping ${srv.ping} ms`}
+                    >
+                      <View style={styles.subServerInfo}>
+                        <Text
+                          variant="bodyLarge"
+                          style={{
+                            color: isSelected ? colors.primary : colors.foreground,
+                            fontWeight: isSelected ? "700" : "600",
+                          }}
+                          numberOfLines={1}
+                        >
+                          {srv.custom ? srv.hostName : label}
+                        </Text>
+                        {srv.custom ? (
+                          <Text
+                            variant="bodySmall"
+                            style={{ color: colors.mutedForeground, marginTop: 2 }}
+                            numberOfLines={1}
+                          >
+                            {srv.ip}
+                          </Text>
+                        ) : (
+                          <View style={styles.subServerMetaRow}>
+                            <View style={styles.metaItem}>
+                              <Ionicons name="swap-vertical" size={13} color={colors.mutedForeground} />
+                              <Text variant="bodySmall" style={{ color: colors.mutedForeground }}>
+                                {srv.speedMbps} Mbps
+                              </Text>
+                            </View>
+                            <View style={styles.metaItem}>
+                              <Ionicons name="people-outline" size={13} color={colors.mutedForeground} />
+                              <Text variant="bodySmall" style={{ color: colors.mutedForeground }}>
+                                {srv.sessions}
+                              </Text>
+                            </View>
+                          </View>
+                        )}
+                      </View>
+                      <View style={styles.subServerRight}>
+                        {!srv.custom && <PingBadge ping={srv.ping} colors={colors} />}
+                        {isSelected && (
+                          <Ionicons name="checkmark-circle" size={20} color={colors.primary} />
+                        )}
+                      </View>
+                    </Pressable>
+
+                    <FavoriteStarButton
+                      isFavorite={isFav}
+                      disabled={!favoriteIds}
+                      label={`${isFav ? "Remove favorite" : "Add favorite"}: ${srv.hostName || srv.ip}`}
+                      onToggle={() => toggleFavorite(srv.id)}
+                    />
+                  </View>
                 );
               }}
             />
-
           </View>
-        </Pressable>
-      </Modal>
-
+        )}
+      </BottomSheetModal>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  countryToggleRowContainer: {
-    marginBottom: 10,
-  },
-  countryToggleRow: {
-    flexDirection: "row",
-    gap: 8,
-    paddingVertical: 2,
-  },
-  countryTogglePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 7,
-    paddingHorizontal: 11,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    minHeight: 48,
-  },
-  moreCountriesPill: {
-    borderStyle: "dashed",
-  },
-  countryTogglePillText: {
-    fontSize: 13,
-    letterSpacing: -0.1,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-    padding: 16,
-  },
-  countryModalCard: {
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 16,
-    maxHeight: "80%",
-  },
-  modalHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontFamily: "Inter_700Bold",
-  },
-  modalSubtitle: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-  },
-  modalSearchBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    height: 40,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    gap: 8,
-    marginBottom: 10,
-  },
-  modalSearchInput: {
-    flex: 1,
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  modalListDivider: {
-    height: StyleSheet.hairlineWidth,
-    width: "100%",
-  },
-  countryItemRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    minHeight: 48,
-  },
-  countryItemTextCol: {
-    flex: 1,
-    marginLeft: 12,
-    gap: 2,
-  },
-  countryItemName: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-  },
-  countryItemDetail: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
-
   container: {
     flex: 1,
   },
   headerArea: {
-    paddingHorizontal: 16,
-    marginBottom: 8,
+    paddingHorizontal: 20,
+    paddingBottom: 12,
+    gap: 12,
   },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+  },
+  titleLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
   },
   backButton: {
-    paddingRight: 6,
-    paddingVertical: 4,
-    minHeight: 48,
-    justifyContent: "center",
+    marginLeft: -8,
   },
-  largeTitle: {
-    fontSize: 28,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.4,
-    lineHeight: 34,
-  },
-  subheadline: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    marginTop: 2,
-  },
-  refreshButton: {
-    padding: 8,
-    minHeight: 48,
-    minWidth: 48,
+  refreshLoader: {
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  errorBanner: {
+  controlsRow: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    marginBottom: 8,
-    gap: 8,
+    gap: 10,
   },
-  errorText: {
-    flex: 1,
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
+  errorCard: {
+    borderRadius: 16,
   },
-  retryButton: {
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 6,
-  },
-  retryButtonText: {
-    color: "#ffffff",
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 11,
-  },
-  searchBar: {
-    height: 40,
-    borderRadius: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    gap: 8,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 15,
-    fontFamily: "Inter_400Regular",
-    paddingVertical: 0,
-  },
-  listContent: {
-    paddingHorizontal: 16,
-  },
-  itemWrapper: {
-    overflow: "hidden",
-  },
-  firstItem: {
-    borderTopLeftRadius: 12,
-    borderTopRightRadius: 12,
-  },
-  lastItem: {
-    borderBottomLeftRadius: 12,
-    borderBottomRightRadius: 12,
-  },
-  serverRow: {
+  errorRow: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    minHeight: 52,
+    gap: 10,
   },
-  serverInfo: {
-    flex: 1,
-    marginLeft: 12,
-    marginRight: 8,
-    gap: 2,
+  searchBar: {
+    borderRadius: 16,
+    height: 52,
+    justifyContent: "center",
   },
-  countryName: {
+  searchInput: {
+    minHeight: 0,
+    paddingVertical: 0,
     fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
+    textAlignVertical: "center",
   },
-  operatorDetail: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
+  listContent: {
+    paddingHorizontal: 20,
+    gap: 12,
   },
-  serverRight: {
+  countryCard: {
+    borderRadius: 24,
+    overflow: "hidden",
+  },
+  countryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  countryTapArea: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 16,
+    paddingLeft: 18,
+    paddingRight: 12,
+    gap: 14,
+    minHeight: 68,
+  },
+  countryInfo: {
+    flex: 1,
+  },
+  countryTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  activeDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  chevronDivider: {
+    width: StyleSheet.hairlineWidth,
+    height: 30,
+  },
+  chevronBtn: {
+    minWidth: 54,
+    height: 64,
+    margin: 0,
+    borderRadius: 0,
+  },
+  pingBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pingText: {
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  emptyContainer: {
+    alignItems: "center",
+    paddingVertical: 56,
+    paddingHorizontal: 24,
+  },
+  sheetRoot: {
+    flex: 1,
+  },
+  sheetHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingBottom: 10,
+  },
+  sheetHeaderLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginRight: 8,
+  },
+  subServerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingRight: 8,
+    minHeight: 62,
+  },
+  subServerRowSelected: {
+    marginHorizontal: 10,
+    marginVertical: 4,
+    borderRadius: 16,
+  },
+  subServerTap: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    paddingLeft: 16,
+    paddingRight: 8,
+    gap: 10,
+  },
+  subServerInfo: {
+    flex: 1,
+  },
+  subServerMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    marginTop: 3,
+  },
+  metaItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  skeletonList: {
+    gap: 12,
+  },
+  skeletonRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 16,
+    paddingHorizontal: 18,
+    gap: 14,
+    minHeight: 68,
+  },
+  skeletonFlag: {
+    width: 32,
+    height: 22,
+    borderRadius: 4,
+  },
+  skeletonTextCol: {
+    flex: 1,
+    gap: 7,
+  },
+  skeletonTitle: {
+    width: "48%",
+    height: 15,
+    borderRadius: 6,
+  },
+  skeletonSub: {
+    width: "34%",
+    height: 11,
+    borderRadius: 5,
+  },
+  skeletonPill: {
+    width: 54,
+    height: 26,
+    borderRadius: 12,
+  },
+  subServerRight: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
-  pingBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  pingText: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
-    fontVariant: ["tabular-nums"],
-  },
-  checkIcon: {
-    marginLeft: 2,
-  },
-  checkPlaceholder: {
-    width: 20,
-  },
-  rowSeparator: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 58,
-  },
-  emptyContainer: {
-    paddingTop: 60,
+  starButton: {
+    width: 44,
+    height: 44,
     alignItems: "center",
-    paddingHorizontal: 24,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    marginBottom: 4,
-    textAlign: "center",
-  },
-  emptySubtitle: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    textAlign: "center",
-    marginBottom: 16,
-    lineHeight: 18,
-  },
-  clearSearchButton: {
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    minHeight: 48,
     justifyContent: "center",
-  },
-  clearSearchText: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
   },
 });

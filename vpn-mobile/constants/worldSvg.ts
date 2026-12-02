@@ -467,8 +467,8 @@ export const COUNTRY_PIN_COORDS: Record<string, CountryPinCoord> = {
     "name": "Israel"
   },
   "IN": {
-    "x": 1040,
-    "y": 300.4,
+    "x": 1025,
+    "y": 268,
     "name": "India"
   },
   "IQ": {

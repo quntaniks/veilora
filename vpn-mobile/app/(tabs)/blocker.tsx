@@ -1,47 +1,59 @@
-import { Feather } from "@expo/vector-icons";
+import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  ActivityIndicator,
   Alert,
-  Platform,
-  Pressable,
+  AppState,
+  Keyboard,
+  TextInput as RNTextInput,
   ScrollView,
   StyleSheet,
-  Switch,
-  Text,
-  TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { runOnJS } from "react-native-reanimated";
+import {
+  Button,
+  Card,
+  Chip,
+  Divider,
+  IconButton,
+  List,
+  Text,
+} from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { OneUISwitch } from "@/components/OneUISwitch";
 import { useBlocker } from "@/context/BlockerContext";
 import { useColors } from "@/hooks/useColors";
 
-function formatBandwidth(kb: number): string {
-  if (kb < 1024) return `${kb} KB`;
-  return `${(kb / 1024).toFixed(1)} MB`;
-}
-
 const CATEGORY_COLORS: Record<string, string> = {
-  ads: "#f59e0b",
-  trackers: "#8b5cf6",
-  malware: "#ef4444",
-  social: "#3b82f6",
-  adult: "#ec4899",
+  ads: "#E11D48",
+  trackers: "#D97706",
+  malware: "#DC2626",
+  social: "#2563EB",
+  adult: "#9333EA",
+};
+
+const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
+  ads: "ban-outline",
+  trackers: "eye-off-outline",
+  malware: "bug-outline",
+  social: "people-outline",
+  adult: "shield-outline",
 };
 
 export default function BlockerScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
   const {
     enabled,
     toggle,
     categories,
     toggleCategory,
     stats,
+    recentBlocked,
     customRules,
     addRule,
     toggleRule,
@@ -49,527 +61,474 @@ export default function BlockerScreen() {
     activeRulesCount,
     resetStats,
     openDnsSettings,
-    testProtection,
-    dnsHost,
   } = useBlocker();
 
   const [ruleInput, setRuleInput] = useState("");
   const [isAdding, setIsAdding] = useState(false);
-  const [testingShield, setTestingShield] = useState(false);
-  const [shieldTestResult, setShieldTestResult] = useState<{
-    tested: boolean;
-    active: boolean;
-    message: string;
-  } | null>(null);
+  const [externalDnsConflict, setExternalDnsConflict] = useState(false);
+  const [blockedPage, setBlockedPage] = useState(0);
 
-  const topInset = Platform.OS === "web" ? 24 : insets.top;
-  const bottomInset = Platform.OS === "web" ? 32 : insets.bottom;
+  const PAGE_SIZE = 10;
+  const totalBlockedPages = Math.max(1, Math.ceil(recentBlocked.length / PAGE_SIZE));
+  const safeBlockedPage = Math.min(blockedPage, totalBlockedPages - 1);
+  const pagedBlocked = recentBlocked.slice(
+    safeBlockedPage * PAGE_SIZE,
+    (safeBlockedPage + 1) * PAGE_SIZE
+  );
 
-  const handleMasterToggle = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    toggle();
-  };
+  const goBlockedPage = useCallback(
+    (delta: number) => {
+      setBlockedPage((p) => {
+        const next = Math.min(Math.max(0, p + delta), totalBlockedPages - 1);
+        if (next !== p) Haptics.selectionAsync();
+        return next;
+      });
+    },
+    [totalBlockedPages]
+  );
 
-  const handleCategoryToggle = (id: string) => {
-    Haptics.selectionAsync();
-    toggleCategory(id);
-  };
+  const blockedSwipeGesture = useMemo(
+    () =>
+      Gesture.Pan()
+        .activeOffsetX([-24, 24])
+        .failOffsetY([-12, 12])
+        .onEnd((e) => {
+          if (e.translationX < -40 || e.velocityX < -400) {
+            runOnJS(goBlockedPage)(1);
+          } else if (e.translationX > 40 || e.velocityX > 400) {
+            runOnJS(goBlockedPage)(-1);
+          }
+        }),
+    [goBlockedPage]
+  );
 
-  const handleToggleRule = async (ruleText: string, isEnabled: boolean) => {
-    Haptics.selectionAsync();
-    await toggleRule(ruleText, isEnabled);
-  };
+  const checkPrivateDnsConflict = useCallback(async () => {
+    // Only probe for external Private DNS conflict when Veilora's own blocker is off
+    if (enabled) {
+      setExternalDnsConflict(false);
+      return;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    try {
+      const onlineRes = await fetch("https://www.google.com/generate_204", {
+        signal: controller.signal,
+      });
+      if (!onlineRes.ok && onlineRes.status !== 204) {
+        setExternalDnsConflict(false);
+        return;
+      }
+      try {
+        await fetch("https://pagead2.googlesyndication.com/favicon.ico", {
+          signal: controller.signal,
+          mode: "no-cors",
+        });
+        setExternalDnsConflict(false);
+      } catch {
+        setExternalDnsConflict(true);
+      }
+    } catch {
+      setExternalDnsConflict(false);
+    } finally {
+      clearTimeout(timer);
+    }
+  }, [enabled]);
 
-  const handleReset = () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-    resetStats();
-  };
+  useEffect(() => {
+    void checkPrivateDnsConflict();
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") void checkPrivateDnsConflict();
+    });
+    return () => sub.remove();
+  }, [checkPrivateDnsConflict]);
 
   const handleAddRule = async () => {
     const trimmed = ruleInput.trim();
     if (!trimmed) return;
     setIsAdding(true);
-    const ok = await addRule(trimmed);
-    setIsAdding(false);
-    if (ok) {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      setRuleInput("");
-    } else {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      Alert.alert(
-        "Invalid Rule",
-        "Please enter a valid domain rule (e.g. ||ads.example.com^ or @@||whitelist.com^)."
-      );
-    }
-  };
-
-  const handleDeleteRule = async (rule: string) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    await deleteRule(rule);
-  };
-
-  const handleRunShieldTest = async () => {
-    setTestingShield(true);
-    Haptics.selectionAsync();
     try {
-      const blocked = await testProtection();
-      setShieldTestResult({
-        tested: true,
-        active: blocked,
-        message: blocked
-          ? "Shield Active: Test tracking queries were successfully blocked by the filter engine."
-          : "Shield Inactive: Test domain resolved. Ensure Content Filtering or Private DNS is turned on.",
-      });
-      Haptics.notificationAsync(
-        blocked ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning
-      );
-    } catch {
-      setShieldTestResult({
-        tested: true,
-        active: false,
-        message: "Test completed with network error. Check connection.",
-      });
+      await addRule(trimmed);
+      setRuleInput("");
+      Keyboard.dismiss();
+    } catch (error) {
+      Alert.alert("Invalid domain", error instanceof Error ? error.message : "Enter a valid domain.");
     } finally {
-      setTestingShield(false);
+      setIsAdding(false);
     }
   };
 
-  const isTablet = windowWidth >= 600;
-  const containerStyle = isTablet
-    ? { maxWidth: 540, alignSelf: "center" as const, width: "100%" as const }
-    : {};
+  const handleResetStats = () => {
+    Alert.alert("Reset Statistics", "Clear local blocked request counters?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Reset", style: "destructive", onPress: resetStats },
+    ]);
+  };
 
   return (
-    <ScrollView
+    <KeyboardAwareScrollView
       style={[styles.container, { backgroundColor: colors.background }]}
       contentContainerStyle={[
         styles.scrollContent,
-        containerStyle,
         {
-          paddingTop: topInset + 12,
-          paddingBottom: bottomInset + 84,
+          paddingTop: insets.top + 18,
+          paddingBottom: insets.bottom + 96,
         },
       ]}
       showsVerticalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
+      bottomOffset={80}
     >
-      {/* Header */}
       <View style={styles.headerArea}>
         <View style={styles.headerRow}>
-          <Text style={[styles.largeTitle, { color: colors.foreground }]}>Ad Blocker</Text>
-          <View
-            style={[
-              styles.enginePill,
-              { backgroundColor: enabled ? colors.primary + "18" : colors.secondary },
-            ]}
+          <Text variant="headlineMedium" style={{ color: colors.foreground, fontWeight: "700" }}>
+            Blocker
+          </Text>
+          <Chip
+            compact
+            style={{
+              backgroundColor: enabled ? colors.connected + "1F" : colors.secondary,
+            }}
+            textStyle={{
+              color: enabled ? colors.connected : colors.mutedForeground,
+              fontSize: 12,
+              fontWeight: "600",
+            }}
+            icon={() => (
+              <View
+                style={[
+                  styles.engineDot,
+                  { backgroundColor: enabled ? colors.connected : colors.mutedForeground },
+                ]}
+              />
+            )}
           >
-            <View
-              style={[
-                styles.engineDot,
-                { backgroundColor: enabled ? colors.primary : colors.mutedForeground },
-              ]}
-            />
-            <Text
-              style={[
-                styles.enginePillText,
-                { color: enabled ? colors.primary : colors.mutedForeground },
-              ]}
-            >
-              Zen Engine
-            </Text>
-          </View>
+            {enabled ? "Active" : "Paused"}
+          </Chip>
         </View>
-        <Text style={[styles.subheadline, { color: colors.mutedForeground }]}>
-          {activeRulesCount.toLocaleString()} filter rules active across local shields
-        </Text>
       </View>
 
-      {/* 1. MASTER CONTROL: Veilora Local VPN Content Filtering */}
-      <View
-        style={[
-          styles.masterCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        <Pressable
-          onPress={handleMasterToggle}
-          style={styles.masterTopRow}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: enabled }}
-          accessibilityLabel="Veilora Content Filtering"
-          accessibilityHint="Toggles local on-device ad and tracker blocking"
+      {externalDnsConflict && (
+        <Card
+          mode="contained"
+          style={[styles.card, { backgroundColor: colors.connecting + "1A" }]}
         >
-          <View style={styles.masterLeft}>
+          <View style={styles.conflictContent}>
+            <View style={styles.conflictHeader}>
+              <Ionicons name="warning-outline" size={20} color={colors.connecting} />
+              <Text variant="titleSmall" style={{ flex: 1, color: colors.foreground, fontWeight: "700" }}>
+                Private DNS Conflict Detected
+              </Text>
+            </View>
+            <Text variant="bodySmall" style={{ color: colors.mutedForeground, lineHeight: 18 }}>
+              Another Private DNS is active on this device and conflicts with Veilora Blocker. Set Private DNS to Off or Automatic.
+            </Text>
+            <Button
+              mode="contained"
+              compact
+              buttonColor={colors.connecting}
+              textColor="#FFFFFF"
+              onPress={openDnsSettings}
+              style={{ alignSelf: "flex-start", borderRadius: 12 }}
+            >
+              Open DNS Settings
+            </Button>
+          </View>
+        </Card>
+      )}
+
+      <Card
+        mode="contained"
+        style={[styles.card, { backgroundColor: colors.card }]}
+      >
+        <List.Item
+          title="Shield Protection"
+          description={
+            enabled
+              ? `${activeRulesCount.toLocaleString()} filter rules active`
+              : "Filtering paused — traffic unfiltered"
+          }
+          titleStyle={{ color: colors.foreground, fontWeight: "600" }}
+          descriptionStyle={{ color: colors.mutedForeground }}
+          style={styles.catListItem}
+          left={() => (
             <View
               style={[
                 styles.iconBadge,
-                { backgroundColor: enabled ? colors.primary + "18" : colors.secondary },
+                { backgroundColor: enabled ? colors.primary + "1F" : colors.secondary },
               ]}
             >
-              <Feather
-                name={enabled ? "shield" : "shield-off"}
+              <Ionicons
+                name={enabled ? "shield-checkmark" : "shield-outline"}
                 size={20}
                 color={enabled ? colors.primary : colors.mutedForeground}
               />
             </View>
-            <View style={styles.masterTitles}>
-              <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-                Veilora Content Filtering
-              </Text>
-              <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>
-                {enabled ? "Active on local VPN tunnel" : "Local filtering disabled"}
-              </Text>
-            </View>
-          </View>
-          <Switch
-            value={enabled}
-            onValueChange={handleMasterToggle}
-            trackColor={{ false: colors.secondary, true: colors.primary }}
-            thumbColor="#ffffff"
-          />
-        </Pressable>
+          )}
+          right={() => (
+            <OneUISwitch
+              value={enabled}
+              onValueChange={() => {
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                toggle();
+              }}
+              accessibilityLabel="Shield Protection"
+            />
+          )}
+        />
 
-        <View style={[styles.cardDivider, { backgroundColor: colors.border }]} />
+        <Divider />
 
-        {/* 3-Column Metrics Row */}
         <View style={styles.metricsRow}>
           <View style={styles.metricItem}>
-            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
-              Ads Blocked
-            </Text>
-            <Text
-              style={[styles.metricValue, { color: colors.foreground }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
+            <Text variant="headlineSmall" style={{ color: colors.foreground, fontWeight: "700" }}>
               {stats.adsBlocked.toLocaleString()}
             </Text>
+            <Text variant="labelSmall" style={{ color: colors.mutedForeground, marginTop: 2 }}>
+              Ads Blocked
+            </Text>
           </View>
           <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
           <View style={styles.metricItem}>
-            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
-              Trackers
-            </Text>
-            <Text
-              style={[styles.metricValue, { color: colors.foreground }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
+            <Text variant="headlineSmall" style={{ color: colors.foreground, fontWeight: "700" }}>
               {stats.trackersBlocked.toLocaleString()}
             </Text>
+            <Text variant="labelSmall" style={{ color: colors.mutedForeground, marginTop: 2 }}>
+              Trackers
+            </Text>
           </View>
           <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
           <View style={styles.metricItem}>
-            <Text style={[styles.metricLabel, { color: colors.mutedForeground }]}>
-              Est. Data Saved
+            <Text variant="headlineSmall" style={{ color: colors.primary, fontWeight: "700" }}>
+              {(stats.bandwidthSavedKb / 1024).toFixed(1)} MB
             </Text>
-            <Text
-              style={[styles.metricValue, { color: colors.foreground }]}
-              numberOfLines={1}
-              adjustsFontSizeToFit
-            >
-              {formatBandwidth(stats.bandwidthSavedKb)}
+            <Text variant="labelSmall" style={{ color: colors.mutedForeground, marginTop: 2 }}>
+              Saved
             </Text>
           </View>
         </View>
-      </View>
+      </Card>
 
-      {/* 2. ANDROID PRIVATE DNS CARD (Clearly distinguished from local tunnel) */}
-      <View
-        style={[
-          styles.masterCard,
-          { backgroundColor: colors.card, borderColor: colors.border, marginBottom: 20 },
-        ]}
-      >
-        <View style={styles.dnsHeaderRow}>
-          <View style={styles.dnsTitleLeft}>
-            <Feather name="globe" size={18} color={colors.primary} />
-            <Text style={[styles.rowTitle, { color: colors.foreground }]}>Android Private DNS</Text>
-          </View>
-          <Text
-            style={[styles.dnsHostText, { color: colors.mutedForeground }]}
-            numberOfLines={1}
-            ellipsizeMode="middle"
-          >
-            {dnsHost}
-          </Text>
-        </View>
-        <Text style={[styles.rowSubtitle, { color: colors.mutedForeground, marginBottom: 12 }]}>
-          System-wide DNS-over-TLS (DoT) configured in Android settings. Works outside the VPN tunnel.
-        </Text>
-
-        <View style={styles.dnsActionsRow}>
-          <Pressable
-            onPress={() => {
-              Haptics.selectionAsync();
-              void openDnsSettings();
-            }}
-            style={({ pressed }) => [
-              styles.actionButton,
-              { backgroundColor: colors.primary, opacity: pressed ? 0.8 : 1 },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Configure Private DNS in Android settings"
-          >
-            <Text style={styles.actionButtonText}>Configure DNS</Text>
-            <Feather name="external-link" size={13} color="#ffffff" style={{ marginLeft: 4 }} />
-          </Pressable>
-
-          <Pressable
-            onPress={handleRunShieldTest}
-            disabled={testingShield}
-            style={({ pressed }) => [
-              styles.actionButton,
-              { backgroundColor: colors.secondary, opacity: pressed ? 0.8 : 1 },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Test shield protection against ad tracking domain"
-          >
-            {testingShield ? (
-              <ActivityIndicator size="small" color={colors.foreground} />
-            ) : (
-              <Text style={[styles.actionButtonTextSecondary, { color: colors.foreground }]}>
-                Test Shield
-              </Text>
-            )}
-          </Pressable>
-        </View>
-
-        {/* Test Shield Result Banner */}
-        {shieldTestResult && (
-          <View
-            style={[
-              styles.testResultBanner,
-              {
-                backgroundColor: shieldTestResult.active
-                  ? colors.connected + "15"
-                  : colors.connecting + "18",
-                borderColor: shieldTestResult.active
-                  ? colors.connected + "40"
-                  : colors.connecting + "40",
-              },
-            ]}
-          >
-            <Feather
-              name={shieldTestResult.active ? "check-circle" : "alert-triangle"}
-              size={16}
-              color={shieldTestResult.active ? colors.connected : colors.connecting}
-            />
-            <Text
-              style={[
-                styles.testResultText,
-                { color: colors.foreground },
-              ]}
-            >
-              {shieldTestResult.message}
-            </Text>
-          </View>
-        )}
-      </View>
-
-      {/* 3. SECTION: FILTER CATEGORIES */}
-      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
+      <Text variant="labelLarge" style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
         FILTER CATEGORIES
       </Text>
-      <View
-        style={[
-          styles.groupedCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        {categories.map((cat, index) => {
-          const catColor = CATEGORY_COLORS[cat.id] || colors.primary;
-          const isLast = index === categories.length - 1;
 
+      <Card
+        mode="contained"
+        style={[styles.card, { backgroundColor: colors.card }]}
+      >
+        {categories.map((cat, idx) => {
+          const accent = CATEGORY_COLORS[cat.id] || colors.primary;
+          const iconName = CATEGORY_ICONS[cat.id] || "shield-outline";
           return (
             <React.Fragment key={cat.id}>
-              <View style={styles.categoryRow}>
-                <View
-                  style={[
-                    styles.iconBadge,
-                    { backgroundColor: cat.enabled ? catColor + "18" : colors.secondary },
-                  ]}
-                >
-                  <Feather
-                    name={cat.icon as any}
-                    size={17}
-                    color={cat.enabled ? catColor : colors.mutedForeground}
+              <List.Item
+                title={cat.label}
+                description={`${cat.count.toLocaleString()} blocked · ${cat.description}`}
+                titleStyle={{ color: colors.foreground, fontWeight: "600", fontSize: 15 }}
+                descriptionStyle={{ color: colors.mutedForeground, fontSize: 12 }}
+                descriptionNumberOfLines={2}
+                style={styles.catListItem}
+                left={() => (
+                  <View style={[styles.catBadge, { backgroundColor: accent + "18" }]}>
+                    <Ionicons name={iconName} size={18} color={accent} />
+                  </View>
+                )}
+                right={() => (
+                  <OneUISwitch
+                    value={cat.enabled}
+                    onValueChange={() => {
+                      Haptics.selectionAsync();
+                      toggleCategory(cat.id);
+                    }}
+                    disabled={!enabled}
+                    accessibilityLabel={cat.label}
                   />
-                </View>
-
-                <View style={styles.categoryInfo}>
-                  <Text style={[styles.rowTitle, { color: colors.foreground }]}>
-                    {cat.label}
-                  </Text>
-                  <Text
-                    style={[styles.rowSubtitle, { color: colors.mutedForeground }]}
-                    numberOfLines={1}
-                  >
-                    {cat.description}
-                  </Text>
-                </View>
-
-                <Switch
-                  value={cat.enabled}
-                  onValueChange={() => handleCategoryToggle(cat.id)}
-                  trackColor={{ false: colors.secondary, true: colors.primary }}
-                  thumbColor="#ffffff"
-                  accessibilityLabel={`Toggle ${cat.label}`}
-                />
-              </View>
-              {!isLast && (
-                <View
-                  style={[
-                    styles.indentedDivider,
-                    { backgroundColor: colors.border },
-                  ]}
-                />
-              )}
+                )}
+              />
+              {idx < categories.length - 1 && <Divider />}
             </React.Fragment>
           );
         })}
-      </View>
+      </Card>
 
-      {/* 4. SECTION: FILTER SUBSCRIPTIONS */}
-      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
-        FILTER SUBSCRIPTIONS
+      <Text variant="labelLarge" style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+        CUSTOM BLOCKLIST
       </Text>
-      <View
-        style={[
-          styles.groupedCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
-      >
-        {[
-          { name: "Veilora - Ads", source: "AdGuard Base & EasyList Mobile", type: "ads" },
-          { name: "Veilora - Privacy", source: "EasyPrivacy & Mobile Spyware", type: "trackers" },
-          { name: "Malware & Phishing", source: "URLhaus & Anti-Scam Shield", type: "malware" },
-          { name: "Social Tracking Shield", source: "Fanboy's Social Widgets", type: "social" },
-          { name: "Adult Content Shield", source: "NSFW & Explicit Network Filter", type: "adult" },
-        ].map((sub, idx, arr) => {
-          const isSubEnabled = categories.find((c) => c.id === sub.type)?.enabled ?? false;
-          return (
-            <React.Fragment key={sub.name}>
-              <View style={styles.subscriptionRow}>
-                <View style={styles.subscriptionInfo}>
-                  <Text style={[styles.rowTitle, { color: colors.foreground }]}>{sub.name}</Text>
-                  <Text style={[styles.rowSubtitle, { color: colors.mutedForeground }]}>{sub.source}</Text>
-                </View>
-                <Switch
-                  value={isSubEnabled}
-                  onValueChange={() => handleCategoryToggle(sub.type)}
-                  trackColor={{ false: colors.secondary, true: colors.primary }}
-                  thumbColor="#ffffff"
-                  accessibilityLabel={`Toggle subscription ${sub.name}`}
-                />
-              </View>
-              {idx < arr.length - 1 && (
-                <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
-              )}
-            </React.Fragment>
-          );
-        })}
-      </View>
 
-      {/* 5. SECTION: CUSTOM RULES (MY RULES) */}
-      <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
-        CUSTOM RULES (MY RULES)
-      </Text>
-      <View
-        style={[
-          styles.groupedCard,
-          { backgroundColor: colors.card, borderColor: colors.border },
-        ]}
+      <Card
+        mode="contained"
+        style={[styles.card, { backgroundColor: colors.card }]}
       >
         <View style={styles.addRuleRow}>
-          <TextInput
-            value={ruleInput}
-            onChangeText={setRuleInput}
-            placeholder="||ad.example.com^ or @@||allow.com^"
-            placeholderTextColor={colors.mutedForeground}
-            style={[styles.ruleInput, { color: colors.foreground, backgroundColor: colors.secondary }]}
-            autoCapitalize="none"
-            autoCorrect={false}
-            accessibilityLabel="New custom rule input"
-          />
-          <Pressable
+          <View style={[styles.ruleInputPill, { backgroundColor: colors.secondary }]}>
+            <Ionicons name="globe-outline" size={18} color={colors.mutedForeground} />
+            <RNTextInput
+              value={ruleInput}
+              onChangeText={setRuleInput}
+              placeholder="ads.example.com"
+              placeholderTextColor={colors.mutedForeground}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              returnKeyType="done"
+              onSubmitEditing={handleAddRule}
+              style={[styles.ruleTextInput, { color: colors.foreground }]}
+            />
+          </View>
+          <Button
+            mode="contained"
             onPress={handleAddRule}
             disabled={isAdding || !ruleInput.trim()}
-            style={[
-              styles.addButton,
-              {
-                backgroundColor: colors.primary,
-                opacity: isAdding || !ruleInput.trim() ? 0.5 : 1,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Add custom rule"
+            loading={isAdding}
+            style={styles.addRuleBtn}
           >
-            <Text style={styles.addButtonText}>Add</Text>
-          </Pressable>
+            Add
+          </Button>
         </View>
 
-        <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
+        {customRules.length > 0 && (
+          <>
+            <Divider />
+            {customRules.map((rule, idx) => (
+              <React.Fragment key={rule.text}>
+                <List.Item
+                  title={rule.text}
+                  titleStyle={{ color: colors.foreground, fontWeight: "500" }}
+                  style={styles.catListItem}
+                  right={() => (
+                    <View style={styles.ruleActions}>
+                      <OneUISwitch
+                        value={rule.enabled}
+                        onValueChange={() => {
+                          Haptics.selectionAsync();
+                          void toggleRule(rule.text, !rule.enabled);
+                        }}
+                      />
+                      <IconButton
+                        icon="trash-can-outline"
+                        size={18}
+                        iconColor={colors.destructive}
+                        onPress={() => void deleteRule(rule.text)}
+                        accessibilityLabel={`Delete rule ${rule.text}`}
+                      />
+                    </View>
+                  )}
+                />
+                {idx < customRules.length - 1 && <Divider />}
+              </React.Fragment>
+            ))}
+          </>
+        )}
+      </Card>
 
-        {customRules.length === 0 ? (
-          <View style={styles.emptyRules}>
-            <Text style={[styles.emptyRulesText, { color: colors.mutedForeground }]}>
-              No custom rules added yet.
+      <Text variant="labelLarge" style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
+        BLOCKED DOMAINS
+      </Text>
+
+      <Card
+        mode="contained"
+        style={[styles.card, { backgroundColor: colors.card }]}
+      >
+        {pagedBlocked.length === 0 ? (
+          <View style={styles.emptyBlockedBox}>
+            <Ionicons name="shield-checkmark-outline" size={24} color={colors.mutedForeground} />
+            <Text variant="bodyMedium" style={{ color: colors.foreground, fontWeight: "600", marginTop: 8 }}>
+              No blocked domains yet
+            </Text>
+            <Text variant="bodySmall" style={{ color: colors.mutedForeground, textAlign: "center", marginTop: 2 }}>
+              Enable Shield Protection to see blocked ad and tracker requests
             </Text>
           </View>
         ) : (
-          customRules.map((rule) => (
-            <React.Fragment key={rule.text}>
-              <View style={styles.ruleRow}>
-                <Text
-                  style={[
-                    styles.ruleText,
-                    {
-                      color: rule.enabled ? colors.foreground : colors.mutedForeground,
-                      textDecorationLine: rule.enabled ? "none" : "line-through",
-                    },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {rule.text}
-                </Text>
-                <View style={styles.ruleActions}>
-                  <Switch
-                    value={rule.enabled}
-                    onValueChange={(val) => handleToggleRule(rule.text, val)}
-                    trackColor={{ false: colors.secondary, true: colors.primary }}
-                    thumbColor="#ffffff"
-                    accessibilityLabel={`Toggle rule ${rule.text}`}
-                  />
-                  <Pressable
-                    onPress={() => handleDeleteRule(rule.text)}
-                    hitSlop={8}
-                    style={styles.deleteButton}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete rule ${rule.text}`}
-                  >
-                    <Feather name="trash-2" size={16} color={colors.destructive} />
-                  </Pressable>
-                </View>
-              </View>
-              <View style={[styles.plainDivider, { backgroundColor: colors.border }]} />
-            </React.Fragment>
-          ))
-        )}
-      </View>
+          <GestureDetector gesture={blockedSwipeGesture}>
+            <View>
+              <ScrollView
+                style={styles.blockedScroll}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+              >
+                {pagedBlocked.map((entry, idx) => {
+                  const accent = CATEGORY_COLORS[entry.category] || colors.primary;
+                  const timeStr = new Date(entry.timestamp).toLocaleTimeString([], {
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  });
+                  return (
+                    <React.Fragment key={`${entry.id}-${idx}`}>
+                      <View style={styles.blockedRow}>
+                        <View style={[styles.blockedIconBadge, { backgroundColor: accent + "18" }]}>
+                          <Ionicons
+                            name={CATEGORY_ICONS[entry.category] || "ban-outline"}
+                            size={16}
+                            color={accent}
+                          />
+                        </View>
+                        <View style={styles.blockedCenter}>
+                          <Text
+                            variant="bodyMedium"
+                            style={{ color: colors.foreground, fontWeight: "600" }}
+                            numberOfLines={1}
+                          >
+                            {entry.domain}
+                          </Text>
+                          <View style={[styles.categoryPill, { backgroundColor: accent + "1A" }]}>
+                            <Text style={[styles.categoryPillText, { color: accent }]}>
+                              {entry.category.toUpperCase()}
+                            </Text>
+                          </View>
+                        </View>
+                        <Text
+                          variant="labelSmall"
+                          style={{ color: colors.mutedForeground, fontVariant: ["tabular-nums"] }}
+                        >
+                          {timeStr}
+                        </Text>
+                      </View>
+                      {idx < pagedBlocked.length - 1 && <Divider />}
+                    </React.Fragment>
+                  );
+                })}
+              </ScrollView>
 
-      {/* Reset Stats */}
-      <Pressable
-        onPress={handleReset}
+              {totalBlockedPages > 1 && (
+                <>
+                  <Divider />
+                  <View style={styles.paginationRow}>
+                    <IconButton
+                      icon="chevron-left"
+                      size={20}
+                      disabled={safeBlockedPage === 0}
+                      onPress={() => goBlockedPage(-1)}
+                      accessibilityLabel="Previous blocked domains page"
+                    />
+                    <Text variant="labelMedium" style={{ color: colors.mutedForeground }}>
+                      Page {safeBlockedPage + 1} of {totalBlockedPages} ({recentBlocked.length})
+                    </Text>
+                    <IconButton
+                      icon="chevron-right"
+                      size={20}
+                      disabled={safeBlockedPage >= totalBlockedPages - 1}
+                      onPress={() => goBlockedPage(1)}
+                      accessibilityLabel="Next blocked domains page"
+                    />
+                  </View>
+                </>
+              )}
+            </View>
+          </GestureDetector>
+        )}
+      </Card>
+
+      <Button
+        mode="contained-tonal"
+        onPress={handleResetStats}
+        buttonColor={colors.destructive + "1A"}
+        textColor={colors.destructive}
         style={styles.resetButton}
-        accessibilityRole="button"
-        accessibilityLabel="Reset blocking statistics"
       >
-        <Text style={[styles.resetText, { color: colors.destructive }]}>
-          Reset Statistics
-        </Text>
-      </Pressable>
-    </ScrollView>
+        Reset Statistics
+      </Button>
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -578,285 +537,152 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   scrollContent: {
-    paddingHorizontal: 16,
+    paddingHorizontal: 20,
   },
   headerArea: {
-    marginBottom: 12,
+    marginBottom: 16,
   },
   headerRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
   },
-  largeTitle: {
-    fontSize: 28,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: -0.4,
-    lineHeight: 34,
-  },
-  enginePill: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingVertical: 4,
-    paddingHorizontal: 10,
-    borderRadius: 14,
-    gap: 6,
-  },
   engineDot: {
     width: 6,
     height: 6,
     borderRadius: 3,
   },
-  enginePillText: {
-    fontSize: 12,
-    fontFamily: "Inter_600SemiBold",
+  card: {
+    borderRadius: 24,
+    marginBottom: 18,
+    overflow: "hidden",
   },
-  subheadline: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-    marginTop: 2,
+  conflictContent: {
+    padding: 18,
+    gap: 10,
   },
-  masterCard: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 14,
-    marginBottom: 16,
-    gap: 12,
-  },
-  masterTopRow: {
+  conflictHeader: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    minHeight: 48,
+    gap: 8,
   },
-  masterLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    flex: 1,
-    marginRight: 8,
+  catListItem: {
+    paddingRight: 14,
+    paddingVertical: 4,
   },
   iconBadge: {
-    width: 36,
-    height: 36,
-    borderRadius: 8,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+    marginLeft: 14,
+    alignSelf: "center",
   },
-  masterTitles: {
-    flex: 1,
-    gap: 2,
-  },
-  rowTitle: {
-    fontSize: 15,
-    fontFamily: "Inter_600SemiBold",
-  },
-  rowSubtitle: {
-    fontSize: 12,
-    fontFamily: "Inter_400Regular",
-  },
-  cardDivider: {
-    height: StyleSheet.hairlineWidth,
-    width: "100%",
+  catBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 14,
+    alignSelf: "center",
   },
   metricsRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-around",
-    paddingVertical: 2,
+    paddingVertical: 16,
   },
   metricItem: {
     flex: 1,
     alignItems: "center",
   },
-  metricLabel: {
-    fontSize: 11,
-    fontFamily: "Inter_500Medium",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 2,
-  },
-  metricValue: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    fontVariant: ["tabular-nums"],
-  },
   metricDivider: {
     width: StyleSheet.hairlineWidth,
-    height: 22,
+    height: 28,
   },
-  dnsHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  dnsTitleLeft: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  dnsHostText: {
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
-    flexShrink: 1,
-  },
-  dnsActionsRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  actionButton: {
-    flex: 1,
-    height: 44,
-    borderRadius: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  actionButtonText: {
-    color: "#ffffff",
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 13,
-  },
-  actionButtonTextSecondary: {
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 13,
-  },
-  testResultBanner: {
-    flexDirection: "row",
-    alignItems: "flex-start",
-    padding: 10,
-    borderRadius: 10,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 8,
-    marginTop: 4,
-  },
-  testResultText: {
-    flex: 1,
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
-    lineHeight: 16,
-  },
-  sectionHeader: {
-    fontSize: 12,
-    fontFamily: "Inter_500Medium",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
-    marginBottom: 6,
-    paddingHorizontal: 4,
-  },
-  groupedCard: {
-    borderRadius: 12,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-    marginBottom: 20,
-  },
-  categoryRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 52,
-  },
-  categoryInfo: {
-    flex: 1,
-    marginLeft: 12,
-    marginRight: 8,
-    gap: 2,
-  },
-  indentedDivider: {
-    height: StyleSheet.hairlineWidth,
-    marginLeft: 62,
-  },
-  subscriptionRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 52,
-  },
-  subscriptionInfo: {
-    flex: 1,
-    marginRight: 10,
-    gap: 2,
-  },
-  plainDivider: {
-    height: StyleSheet.hairlineWidth,
-    width: "100%",
+  sectionLabel: {
+    marginBottom: 8,
+    marginLeft: 8,
+    letterSpacing: 0.6,
   },
   addRuleRow: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 12,
-    gap: 8,
+    padding: 14,
+    gap: 10,
   },
-  ruleInput: {
+  ruleInputPill: {
     flex: 1,
-    height: 42,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  addButton: {
-    height: 42,
-    paddingHorizontal: 16,
-    borderRadius: 8,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  addButtonText: {
-    color: "#ffffff",
-    fontFamily: "Inter_600SemiBold",
-    fontSize: 14,
-  },
-  emptyRules: {
-    padding: 16,
-    alignItems: "center",
-  },
-  emptyRulesText: {
-    fontSize: 13,
-    fontFamily: "Inter_400Regular",
-  },
-  ruleRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
+    height: 48,
+    borderRadius: 16,
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    minHeight: 50,
+    gap: 10,
   },
-  ruleText: {
-    fontSize: 14,
-    fontFamily: "Inter_500Medium",
+  ruleTextInput: {
     flex: 1,
-    marginRight: 8,
+    fontSize: 15,
+    paddingVertical: 0,
+    textAlignVertical: "center",
+  },
+  addRuleBtn: {
+    borderRadius: 16,
+    height: 48,
+    justifyContent: "center",
   },
   ruleActions: {
     flexDirection: "row",
     alignItems: "center",
+  },
+  emptyBlockedBox: {
+    alignItems: "center",
+    paddingVertical: 24,
+    paddingHorizontal: 20,
+  },
+  blockedScroll: {
+    maxHeight: 330,
+  },
+  blockedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
     gap: 12,
   },
-  deleteButton: {
-    padding: 6,
-    minHeight: 48,
-    minWidth: 48,
+  blockedIconBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+  },
+  blockedCenter: {
+    flex: 1,
+    gap: 5,
+    alignItems: "flex-start",
+  },
+  categoryPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 8,
+  },
+  categoryPillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+  },
+  paginationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
   },
   resetButton: {
-    alignSelf: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 20,
-  },
-  resetText: {
-    fontSize: 14,
-    fontFamily: "Inter_600SemiBold",
+    borderRadius: 16,
+    marginTop: 4,
   },
 });
