@@ -49,6 +49,7 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
     setSelectedServer,
     autoSelect,
     vpnError,
+    clearVpnError,
     connectVPN,
     disconnectVPN,
   } = useVPNState();
@@ -72,6 +73,8 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
   const activeProxyPendingKind = isProxyLoading ? (proxyPendingAction?.action ?? null) : null;
   const effectiveProxyError = isProxyLoading ? null : localProxyError || proxyError;
   const effectiveVpnError = isConnected || isTransitioning ? null : vpnError;
+
+  const needsAdmin = effectiveVpnError?.includes('administrator privileges are required');
 
   const matchedActiveServer = useMemo(() => {
     if (!isConnected) return null;
@@ -218,7 +221,9 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
         <section className="conn-panel__vpn" aria-label="VPN connection">
           <div className="conn-panel__header">
             <div className="conn-panel__title-wrap">
-              <h1 className="conn-panel__headline">{vpnHeadline(vpnState, isConnected)}</h1>
+              <h1 className="conn-panel__headline">
+                {needsAdmin ? 'Administrator access needed' : vpnHeadline(vpnState, isConnected)}
+              </h1>
               <div className="conn-panel__target">
                 {(isConnected ? vpnInfo.countryShort : selectedServer?.countryShort) && (
                   <OfficialFlag
@@ -243,7 +248,7 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
               className={`conn-panel__badge ${
                 isConnected ? 'is-connected' : isTransitioning ? 'is-pending' : effectiveVpnError ? 'is-error' : ''
               }`}
-              title={vpnHeadline(vpnState, isConnected)}
+              title={needsAdmin ? 'Administrator access needed' : vpnHeadline(vpnState, isConnected)}
               aria-hidden="true"
             >
               <Icon icon="shield" size={16} />
@@ -334,8 +339,12 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
               <Icon icon="error" size={14} />
               <div className="conn-panel__error-body">
                 <span>{effectiveVpnError}</span>
-                <button type="button" className="conn-panel__retry-btn" onClick={() => connectVPN().catch(() => {})}>
-                  Retry
+                <button
+                  type="button"
+                  className="conn-panel__retry-btn"
+                  onClick={needsAdmin ? clearVpnError : () => connectVPN().catch(() => {})}
+                >
+                  {needsAdmin ? 'Dismiss' : 'Retry'}
                 </button>
               </div>
             </div>

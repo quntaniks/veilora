@@ -4,7 +4,6 @@ import {
   VPNConnectBest,
   VPNConnectToServer,
   VPNDisconnect,
-  VPNGetCountries,
   VPNGetServers,
   VPNGetStatus,
   VPNRefreshServers,
@@ -199,15 +198,6 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
-  const loadCountries = useCallback(async () => {
-    try {
-      const list = await VPNGetCountries();
-      setCountries(list ?? []);
-    } catch {
-      setCountries([]);
-    }
-  }, []);
-
   const loadServers = useCallback(async (countryOverride?: string, refresh = false) => {
     const reqId = ++serverRequestId.current;
     const targetCountry = countryOverride !== undefined ? countryOverride : '';
@@ -219,7 +209,10 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       }
       const list = await VPNGetServers(targetCountry, false);
       if (reqId === serverRequestId.current) {
-        setServers(list ?? []);
+        const relays = list ?? [];
+        setServers(relays);
+        if (!targetCountry)
+          setCountries([...new Set(relays.map((relay) => relay.countryShort).filter(Boolean))].sort());
       }
     } catch (err: unknown) {
       if (reqId === serverRequestId.current) {
@@ -235,7 +228,6 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refreshStatus();
-    loadCountries();
     loadServers('');
     const cancel = EventsOn('vpn:statusChanged', (info: vpn.ConnectionInfo) => {
       if (info) {
@@ -282,7 +274,7 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       cancelTraffic();
       cancelPings();
     };
-  }, [refreshStatus, loadCountries, loadServers]);
+  }, [refreshStatus, loadServers]);
 
   const rawVpnState = vpnInfo.status?.state ?? 'disconnected';
   const vpnState: VPNState =

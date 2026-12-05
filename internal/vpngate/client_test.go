@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -11,6 +12,14 @@ const sampleCSV = `*vpn_servers
 #HostName,IP,Score,Ping,Speed,CountryLong,CountryShort,NumVpnSessions,Uptime,TotalUsers,TotalTraffic,LogType,Operator,Message,OpenVPN_ConfigData_Base64
 vpn100000001.opengw.net,198.51.100.1,12345,15,50000000,Japan,JP,5,1000,20,500000000,2weeks,Volunteer,Welcome,Y2xpZW50CmRldnBwbg==
 `
+
+func TestRelayDescriptionWithLiteralQuotes(t *testing.T) {
+	raw := strings.Replace(sampleCSV, "Welcome", `Welcome to "Tokyo"`, 1)
+	servers, err := parseCSV(raw)
+	if err != nil || len(servers) != 1 || servers[0].Message != `Welcome to "Tokyo"` || servers[0].CountryShort != "JP" {
+		t.Fatalf("unexpected parsed relays: %+v, error: %v", servers, err)
+	}
+}
 
 func TestClientFallbackToMirror(t *testing.T) {
 	// Primary server fails

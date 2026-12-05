@@ -205,6 +205,8 @@ func parseCSV(raw string) ([]Server, error) {
 	}
 
 	r := csv.NewReader(strings.NewReader(strings.Join(dataLines, "\n")))
+	// Relay operators can include literal quotes in unquoted description fields.
+	r.LazyQuotes = true
 	records, err := r.ReadAll()
 	if err != nil {
 		return nil, fmt.Errorf("parse CSV: %w", err)

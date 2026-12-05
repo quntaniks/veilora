@@ -26,8 +26,8 @@
 
 @media (min-height: 840px) {
   .overview-shell__center {
-    justify-content: center;
-    gap: 16px;
+    justify-content: flex-start;
+    gap: 12px;
   }
 
   .overview-shell__center .world-map {

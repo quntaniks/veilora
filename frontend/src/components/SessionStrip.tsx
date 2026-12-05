@@ -125,25 +125,27 @@ export function SessionStrip({
           </button>
         </div>
 
-        <div className="session-strip__connection">
-          <span className="session-strip__conn-label">Connection</span>
-          <div className="session-strip__speeds">
-            <span className="session-strip__speed is-up" title="Upload speed">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M12 19V5M5 12l7-7 7 7" />
-              </svg>
-              <strong>{up.value}</strong>
-              <small>{up.unit}</small>
-            </span>
-            <span className="session-strip__speed is-down" title="Download speed">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <path d="M12 5v14M5 12l7 7 7-7" />
-              </svg>
-              <strong>{down.value}</strong>
-              <small>{down.unit}</small>
-            </span>
+        {isConnected && (
+          <div className="session-strip__connection">
+            <span className="session-strip__conn-label">Connection</span>
+            <div className="session-strip__speeds">
+              <span className="session-strip__speed is-up" title="Upload speed">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path d="M12 19V5M5 12l7-7 7 7" />
+                </svg>
+                <strong>{up.value}</strong>
+                <small>{up.unit}</small>
+              </span>
+              <span className="session-strip__speed is-down" title="Download speed">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                  <path d="M12 5v14M5 12l7 7 7-7" />
+                </svg>
+                <strong>{down.value}</strong>
+                <small>{down.unit}</small>
+              </span>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       <div className="session-strip__right">
@@ -169,27 +171,29 @@ export function SessionStrip({
           </span>
         </div>
 
-        <div className="session-strip__chart" aria-hidden="true">
-          <div className="session-strip__yaxis">
-            {ticks.map((t) => (
-              <span key={t}>{t}</span>
-            ))}
+        {isConnected && (
+          <div className="session-strip__chart" aria-hidden="true">
+            <div className="session-strip__yaxis">
+              {ticks.map((t) => (
+                <span key={t}>{t}</span>
+              ))}
+            </div>
+            <svg className="session-strip__svg" viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none">
+              {[0, 0.25, 0.5, 0.75, 1].map((frac) => (
+                <line
+                  key={frac}
+                  x1="0"
+                  y1={frac * chartH}
+                  x2={chartW}
+                  y2={frac * chartH}
+                  className="session-strip__grid"
+                />
+              ))}
+              <polyline fill="none" points={downPoints} className="session-strip__line is-down" />
+              <polyline fill="none" points={upPoints} className="session-strip__line is-up" />
+            </svg>
           </div>
-          <svg className="session-strip__svg" viewBox={`0 0 ${chartW} ${chartH}`} preserveAspectRatio="none">
-            {[0, 0.25, 0.5, 0.75, 1].map((frac) => (
-              <line
-                key={frac}
-                x1="0"
-                y1={frac * chartH}
-                x2={chartW}
-                y2={frac * chartH}
-                className="session-strip__grid"
-              />
-            ))}
-            <polyline fill="none" points={downPoints} className="session-strip__line is-down" />
-            <polyline fill="none" points={upPoints} className="session-strip__line is-up" />
-          </svg>
-        </div>
+        )}
       </div>
     </section>
   );

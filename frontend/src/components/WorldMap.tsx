@@ -1,7 +1,8 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { COUNTRY_PIN_COORDS, WORLD_LAND_PATH, WORLD_MAP_WIDTH } from '@/constants/worldMap';
 import type { VPNServer } from '@/context/VPNStateContext';
+
+import { COUNTRY_PIN_COORDS, VEILORA_WORLD_SVG_RAW } from '../../../vpn-mobile/constants/worldSvg';
 
 import { OfficialFlag } from './OfficialFlag';
 
@@ -17,11 +18,32 @@ interface WorldMapProps {
   onSelectServer: (server: VPNServer) => void;
 }
 
+// Geometry and relay coordinates come from the same mobile Natural Earth asset.
+const mobileMap = new DOMParser().parseFromString(VEILORA_WORLD_SVG_RAW, 'image/svg+xml').documentElement;
+const WORLD_MAP_WIDTH = Number(mobileMap.getAttribute('width'));
+const countries = Array.from(mobileMap.children, (group) => ({
+  name: group.id,
+  paths: Array.from(group.querySelectorAll('path'), (path) => path.getAttribute('d') ?? ''),
+}));
+
+const CountryLand = memo(function CountryLand({ highlighted }: { highlighted?: string }) {
+  return (
+    <g className="world-map__countries" pointerEvents="none">
+      {countries.map(({ name, paths }) => (
+        <g key={name} className={name === highlighted ? 'is-highlighted' : undefined}>
+          {paths.map((d, i) => (
+            <path key={i} d={d} />
+          ))}
+        </g>
+      ))}
+    </g>
+  );
+});
+
 const ZOOM_LEVELS = [1, 1.35, 1.8, 2.3];
 const BASE_VIEW_Y = 24;
 const BASE_VIEW_HEIGHT = 568;
 const MAP_ASPECT_RATIO = WORLD_MAP_WIDTH / BASE_VIEW_HEIGHT;
-const ZOOM_DURATION_MS = 250;
 
 type ViewBoxRect = [number, number, number, number];
 
@@ -65,9 +87,6 @@ export function WorldMap({
   const [panOffset, setPanOffset] = useState({ dx: 0, dy: 0 });
   const [isDragging, setIsDragging] = useState(false);
   const [hoveredCode, setHoveredCode] = useState<string | null>(null);
-  const [reducedMotion, setReducedMotion] = useState(() =>
-    typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)').matches : false,
-  );
   const zoom = ZOOM_LEVELS[zoomIdx];
   const stageRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -83,14 +102,6 @@ export function WorldMap({
   const [stageSize, setStageSize] = useState({ width: 960, height: 960 / MAP_ASPECT_RATIO });
   const [calloutSize, setCalloutSize] = useState({ width: 220, height: 52 });
   const [hoverTipSize, setHoverTipSize] = useState({ width: 230, height: 52 });
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const onChange = (ev: MediaQueryListEvent) => setReducedMotion(ev.matches);
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
 
   useEffect(() => {
     const stage = stageRef.current;
@@ -115,7 +126,7 @@ export function WorldMap({
     })[0];
   };
 
-  // Group live servers by country code using Equirectangular coordinates matching WORLD_LAND_PATH
+  // Group live servers by country code using Equirectangular coordinates from the mobile map
   const countryNodes = useMemo(() => {
     const map = new Map<string, { code: string; name: string; x: number; y: number; servers: VPNServer[] }>();
     for (const s of servers) {
@@ -164,57 +175,11 @@ export function WorldMap({
     return [cx - vw / 2, cy - vh / 2, vw, vh];
   }, [zoom, focusX, focusY, panOffset.dx, panOffset.dy]);
 
-  const targetKey = targetRect.map((n) => n.toFixed(2)).join(',');
-  const [animRect, setAnimRect] = useState<ViewBoxRect>(targetRect);
-  const animRectRef = useRef<ViewBoxRect>(targetRect);
-  const lastTargetKeyRef = useRef<string>(targetKey);
-
-  useEffect(() => {
-    if (reducedMotion || isDragging) {
-      lastTargetKeyRef.current = targetKey;
-      animRectRef.current = targetRect;
-      return;
-    }
-    if (lastTargetKeyRef.current === targetKey) {
-      return;
-    }
-    lastTargetKeyRef.current = targetKey;
-
-    const start = animRectRef.current;
-    const end = targetRect;
-    if (start.every((v, idx) => Math.abs(v - end[idx]) < 0.05)) {
-      animRectRef.current = end;
-      return;
-    }
-
-    let rafId = 0;
-    const startTime = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(1, (now - startTime) / ZOOM_DURATION_MS);
-      const eased = 1 - Math.pow(1 - t, 3);
-      const next: ViewBoxRect = [
-        start[0] + (end[0] - start[0]) * eased,
-        start[1] + (end[1] - start[1]) * eased,
-        start[2] + (end[2] - start[2]) * eased,
-        start[3] + (end[3] - start[3]) * eased,
-      ];
-      animRectRef.current = next;
-      setAnimRect(next);
-      if (t < 1) {
-        rafId = requestAnimationFrame(tick);
-      }
-    };
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [targetKey, targetRect, reducedMotion, isDragging]);
-
-  const [vx, vy, vw, vh] = reducedMotion || isDragging ? targetRect : animRect;
+  const [vx, vy, vw, vh] = targetRect;
   const viewBox = `${vx.toFixed(1)} ${vy.toFixed(1)} ${vw.toFixed(1)} ${vh.toFixed(1)}`;
 
-  // Scale pattern and marker strokes in screen-space pixels using live animated zoom
-  const effectiveZoom = WORLD_MAP_WIDTH / vw;
+  // Keep markers readable at each zoom level.
   const unitsPerPixel = vw / Math.max(1, stageSize.width);
-  const dotSpacing = Math.max(3.6, Math.min(6.4, stageSize.width / 155));
 
   const hoveredNode = useMemo(
     () =>
@@ -308,11 +273,8 @@ export function WorldMap({
           title="Zoom out"
           disabled={zoomIdx === 0}
           onClick={() => {
-            setZoomIdx((i) => {
-              const next = Math.max(0, i - 1);
-              if (next === 0) setPanOffset({ dx: 0, dy: 0 });
-              return next;
-            });
+            if (zoomIdx === 1) setPanOffset({ dx: 0, dy: 0 });
+            setZoomIdx((i) => Math.max(0, i - 1));
           }}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -364,8 +326,8 @@ export function WorldMap({
             pointerId: e.pointerId,
             startX: e.clientX,
             startY: e.clientY,
-            startDx: panOffset.dx,
-            startDy: panOffset.dy,
+            startDx: vx + vw / 2 - focusX,
+            startDy: vy + vh / 2 - focusY,
             moved: false,
           };
         }}
@@ -407,64 +369,7 @@ export function WorldMap({
         }}
       >
         <svg className="world-map__svg" viewBox={viewBox} preserveAspectRatio="xMidYMid meet" aria-hidden="true">
-          <defs>
-            {/* Adaptive dot pattern used as a land mask so ocean and dot gaps remain transparent */}
-            <pattern
-              id="veilora-dot-mask-pattern"
-              width="8"
-              height="8"
-              patternUnits="userSpaceOnUse"
-              patternTransform={`scale(${(unitsPerPixel * dotSpacing) / 8})`}
-            >
-              <circle cx="4" cy="4" r={effectiveZoom > 1.5 ? 1.55 : 1.75} fill="#ffffff" />
-            </pattern>
-
-            <mask
-              id="veilora-land-dots-mask"
-              maskUnits="userSpaceOnUse"
-              maskContentUnits="userSpaceOnUse"
-              x={0}
-              y={0}
-              width={WORLD_MAP_WIDTH}
-              height={BASE_VIEW_Y + BASE_VIEW_HEIGHT}
-            >
-              <rect x="0" y="0" width={WORLD_MAP_WIDTH} height={BASE_VIEW_Y + BASE_VIEW_HEIGHT} fill="#000000" />
-              <path d={WORLD_LAND_PATH} fill="url(#veilora-dot-mask-pattern)" fillRule="evenodd" />
-            </mask>
-
-            <linearGradient id="veilora-continent-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" className="world-map__grad-start" />
-              <stop offset="55%" className="world-map__grad-mid" />
-              <stop offset="100%" className="world-map__grad-end" />
-            </linearGradient>
-
-            <linearGradient id="veilora-sweep-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="var(--accent-cyan)" stopOpacity="0" />
-              <stop offset="46%" stopColor="var(--accent-cyan)" stopOpacity="0.18" />
-              <stop offset="50%" stopColor="var(--accent)" stopOpacity="0.55" />
-              <stop offset="54%" stopColor="var(--accent-cyan)" stopOpacity="0.18" />
-              <stop offset="100%" stopColor="var(--accent-cyan)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-
-          {/* Continents rendered purely through the dot mask with tonal depth + one-shot entrance sweep */}
-          <g mask="url(#veilora-land-dots-mask)">
-            <rect
-              x="0"
-              y="0"
-              width={WORLD_MAP_WIDTH}
-              height={BASE_VIEW_Y + BASE_VIEW_HEIGHT}
-              fill="url(#veilora-continent-grad)"
-            />
-            <rect
-              x={-WORLD_MAP_WIDTH}
-              y="0"
-              width={WORLD_MAP_WIDTH * 2}
-              height={BASE_VIEW_Y + BASE_VIEW_HEIGHT}
-              fill="url(#veilora-sweep-grad)"
-              className="world-map__sweep"
-            />
-          </g>
+          <CountryLand highlighted={COUNTRY_PIN_COORDS[primaryCode]?.name} />
 
           {countryNodes.map((node) => {
             const isSelected = node.code === selectedCode;
@@ -492,8 +397,8 @@ export function WorldMap({
                 <circle r={19} className={`world-map__pin-ring ${isActive ? 'is-visible' : ''}`} />
                 {isSelected && !isActive && <circle r={16} className="world-map__pin-halo" />}
                 {isHovered && !isSelected && !isActive && <circle r={15} className="world-map__pin-hover-halo" />}
-                {!isSelected && !isActive && !isHovered && <circle r={12} className="world-map__pin-avail-halo" />}
-                <circle r={isSelected || isActive ? 8 : isHovered ? 7.5 : 6.5} className="world-map__pin-core" />
+                {!isSelected && !isActive && !isHovered && <circle r={9} className="world-map__pin-avail-halo" />}
+                <circle r={isSelected || isActive ? 8 : isHovered ? 7.5 : 5} className="world-map__pin-core" />
               </g>
             );
           })}
