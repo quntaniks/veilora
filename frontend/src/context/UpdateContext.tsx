@@ -4,9 +4,9 @@ import { type UpdateStatusDTO, UpdateCheck, UpdateDownload, UpdateGetStatus, Upd
 import { EventsOn } from 'wails/runtime/runtime';
 
 export const OFFICIAL_X64_INSTALLER_URL =
-  'https://github.com/quntaniks/veilora/releases/latest/download/Veilora-amd64-installer.exe';
+  'https://github.com/quntaniks/veilora/releases/download/latest/Veilora-amd64-installer.exe';
 export const OFFICIAL_ARM64_INSTALLER_URL =
-  'https://github.com/quntaniks/veilora/releases/latest/download/Veilora-arm64-installer.exe';
+  'https://github.com/quntaniks/veilora/releases/download/latest/Veilora-arm64-installer.exe';
 export const OFFICIAL_RELEASES_URL = 'https://github.com/quntaniks/veilora/releases';
 
 interface UpdateContextType {

@@ -117,7 +117,9 @@ export function SettingsManager() {
             <div className="settings-row">
               <div className="settings-row__label">
                 <span className="settings-row__title">Automatic Updates</span>
-                <span className="settings-row__desc">Check for security updates and engine fixes</span>
+                <span className="settings-row__desc">
+                  Download verified updates automatically. You choose when to install.
+                </span>
               </div>
               <div className="settings-row__control">
                 <AutoupdateSwitch />
@@ -222,6 +224,7 @@ export function SettingsManager() {
             <div style={{ fontSize: '12px', color: 'var(--muted)', lineHeight: '18px' }}>
               <div>
                 Version {state.version}
+                {updateStatus.currentVersion?.startsWith('rolling build ') && ' · ' + updateStatus.currentVersion}
                 {updateStatus.isPortable ? ' (Portable)' : ''}
                 {updateStatus.noSelfUpdate || !state.showUpdateRadio ? ' · Self-updates disabled' : ''}
               </div>
@@ -246,6 +249,7 @@ export function SettingsManager() {
                       intent="primary"
                       icon="refresh"
                       loading={updateStatus.state === 'checking'}
+                      disabled={updateStatus.state === 'downloading' || updateStatus.state === 'ready'}
                       onClick={() => void checkForUpdates()}
                     >
                       Check for updates

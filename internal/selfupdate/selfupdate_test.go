@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/irbis-sh/zen-desktop/internal/config"
 )
 
 type stubEmitter struct {
@@ -41,6 +43,10 @@ func TestIsNewer(t *testing.T) {
 		{"v1.2.3", "v0.9.9", false, false},
 		{"v1.2.3", "v1.2.4-rc.1", false, true},
 		{"development", "v1.0.0", false, true},
+		{rollingPrefix + "99", rollingPrefix + "100", true, false},
+		{rollingPrefix + "99", rollingPrefix + "99", false, false},
+		{rollingPrefix + "99", rollingPrefix + "98", false, false},
+		{rollingPrefix + "99", "v2.0.0", false, true},
 	}
 
 	for _, tc := range cases {
@@ -183,5 +189,57 @@ func TestCheckDownloadVerifyAndFailureModes(t *testing.T) {
 	st = su.DownloadUpdate()
 	if st.State != UpdateStateError || st.ErrorKind != "missingAsset" {
 		t.Fatalf("expected missingAsset error, got %+v", st)
+	}
+}
+
+func TestScheduledWindowsUpdates(t *testing.T) {
+	data := []byte("verified portable package")
+	var requests int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if r.URL.Path == "/package" {
+			_, _ = w.Write(data)
+			return
+		}
+		_ = json.NewEncoder(w).Encode([]githubRelease{
+			{TagName: "latest", Name: "Veilora " + rollingPrefix + "101"}, {TagName: "android-101"}, {TagName: "v3.0.0", Assets: []githubAsset{{Name: "app.apk"}}},
+			{TagName: "v2.0.0", Assets: []githubAsset{{
+				Name: "Veilora_windows_arm64.zip", BrowserDownloadURL: "http://" + r.Host + "/package",
+				Digest: fmt.Sprintf("sha256:%x", sha256.Sum256(data)), Size: int64(len(data)),
+			}}},
+		})
+	}))
+	defer server.Close()
+	su := &SelfUpdater{cacheDir: t.TempDir(), version: "v1.0.0", goos: "windows", goarch: "arm64", isPortable: true,
+		config: &config.Config{UpdatePolicy: config.UpdatePolicyDisabled}, eventsEmitter: &stubEmitter{},
+		releasesAPIURL: server.URL, httpClient: server.Client()}
+	su.runBackgroundCheck()
+	if requests != 0 {
+		t.Fatal("disabled policy contacted server")
+	}
+	su.config.UpdatePolicy = config.UpdatePolicyPrompt
+	su.runBackgroundCheck()
+	if s := su.GetStatus(); s.State != UpdateStateAvailable || s.AvailableVersion != "v2.0.0" || requests != 1 {
+		t.Fatalf("prompt policy: %+v", s)
+	}
+	su.config.UpdatePolicy = config.UpdatePolicyAutomatic
+	su.runBackgroundCheck()
+	s := su.GetStatus()
+	if s.State != UpdateStateReady || requests != 2 {
+		t.Fatalf("auto download: %+v", s)
+	}
+	defer os.Remove(s.DownloadedPath)
+	if path, err := su.downloadAndVerifyFile(su.cachedRel); err != nil || path != s.DownloadedPath || requests != 2 {
+		t.Fatalf("download was not reused: %q %v", path, err)
+	}
+	if err := os.WriteFile(s.DownloadedPath, []byte("modified"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := su.LaunchInstallerOrApply(); err == nil || su.GetStatus().ErrorKind != "checksumMismatch" {
+		t.Fatal("changed package was not rejected")
+	}
+	su.version = rollingPrefix + "100"
+	if st := su.CheckForUpdates(true); st.AvailableVersion != rollingPrefix+"101" {
+		t.Fatalf("rolling build did not select latest: %+v", st)
 	}
 }

@@ -17,7 +17,7 @@ import { OneUISwitch } from "@/components/OneUISwitch";
 import { useBlocker } from "@/context/BlockerContext";
 import { VPNProtocol, useVPN } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
-import { UpdateCheckResult, checkForAppUpdate } from "@/services/updateChecker";
+import { UpdateCheckResult, checkForAppUpdate, currentVersion } from "@/services/updateChecker";
 
 const PROTOCOLS: { value: VPNProtocol; label: string; fullLabel: string; desc: string }[] = [
   {
@@ -47,16 +47,16 @@ export default function SettingsScreen() {
   const { openDnsSettings } = useBlocker();
   const [checkingUpdate, setCheckingUpdate] = useState(false);
   const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
-  const [updateStatusText, setUpdateStatusText] = useState("Current version 1.0.0");
+  const [updateStatusText, setUpdateStatusText] = useState("Current version " + currentVersion);
 
   const handleCheckUpdate = async () => {
     Haptics.selectionAsync();
     setCheckingUpdate(true);
     setUpdateStatusText("Checking for updates…");
-    const result = await checkForAppUpdate({ notify: true });
+    const result = await checkForAppUpdate();
     setCheckingUpdate(false);
     if (!result) {
-      setUpdateStatusText("Could not reach update server");
+      setUpdateStatusText("No published Android build found or update service unavailable");
       return;
     }
     setUpdateInfo(result);
@@ -204,7 +204,7 @@ export default function SettingsScreen() {
               <Button
                 mode="contained"
                 compact
-                onPress={() => void Linking.openURL(updateInfo.downloadUrl)}
+                onPress={() => void Linking.openURL(updateInfo.downloadUrl).catch(() => setUpdateStatusText("Unable to open download. Check your browser and retry."))}
                 style={{ alignSelf: "center" }}
               >
                 Download

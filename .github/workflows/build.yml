@@ -237,7 +237,7 @@ jobs:
           New-Item -Path .\ci-upload\final -ItemType Directory -Force
 
           # build with self-update
-          task build:prod ARCH=${{ matrix.arch }}
+          task build:prod ARCH=${{ matrix.arch }} ROLLING_BUILD=${{ github.ref == 'refs/heads/main' && github.run_number || 0 }}
           Copy-Item .\build\bin\Veilora.exe .\ci-upload\unsigned\Veilora-selfupdate.exe
           Copy-Item .\build\bin\Veilora-${{ matrix.arch }}-installer.exe .\ci-upload\unsigned\Veilora-installer.exe
 
@@ -427,7 +427,7 @@ jobs:
         with:
           files: release-files/*
           tag_name: latest
-          name: Latest Veilora builds
+          name: Veilora rolling build ${{ github.run_number }}
           draft: false
           prerelease: false
           make_latest: true

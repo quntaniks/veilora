@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,9 +28,20 @@ import (
 // It is typed as a string because the linker allows only setting string variables at compile time.
 var NoSelfUpdate = "false"
 
+// RollingBuild is set only for Windows binaries published under the mutable latest tag.
+var RollingBuild = "0"
+
+const rollingPrefix = "rolling build "
+
+func rollingNumber(version string) (uint64, bool) {
+	raw, ok := strings.CutPrefix(version, rollingPrefix)
+	n, err := strconv.ParseUint(raw, 10, 64)
+	return n, ok && err == nil && n > 0
+}
+
 const (
 	// DefaultReleasesAPIURL points to the official quntaniks/veilora GitHub Releases endpoint.
-	DefaultReleasesAPIURL = "https://api.github.com/repos/quntaniks/veilora/releases"
+	DefaultReleasesAPIURL = "https://api.github.com/repos/quntaniks/veilora/releases?per_page=100"
 	// OfficialReleasesPageURL is the public GitHub Releases page for Veilora.
 	OfficialReleasesPageURL = "https://github.com/quntaniks/veilora/releases"
 	// checkInterval sets the cache/background frequency for update checks.
@@ -77,6 +89,7 @@ type UpdateStatus struct {
 }
 
 type githubAsset struct {
+	Digest             string `json:"digest"`
 	Name               string `json:"name"`
 	BrowserDownloadURL string `json:"browser_download_url"`
 	Size               int64  `json:"size"`
@@ -119,6 +132,7 @@ type SelfUpdater struct {
 	goarch         string
 	isPortable     bool
 	releasesAPIURL string
+	cacheDir       string
 	config         *config.Config
 	httpClient     httpClient
 	eventsEmitter  eventsEmitter
@@ -155,9 +169,13 @@ func NewSelfUpdater(appConfig *config.Config, eventsEmitter eventsEmitter) (*Sel
 		apiURL = DefaultReleasesAPIURL
 	}
 
+	version := config.Version
+	if _, rolling := rollingNumber(rollingPrefix + RollingBuild); rolling {
+		version = rollingPrefix + RollingBuild
+	}
 	portable := detectPortableInstall()
 	u := &SelfUpdater{
-		version:        config.Version,
+		version:        version,
 		goos:           runtime.GOOS,
 		goarch:         runtime.GOARCH,
 		isPortable:     portable,
@@ -169,11 +187,14 @@ func NewSelfUpdater(appConfig *config.Config, eventsEmitter eventsEmitter) (*Sel
 		eventsEmitter: eventsEmitter,
 		status: UpdateStatus{
 			State:          UpdateStateIdle,
-			CurrentVersion: config.Version,
+			CurrentVersion: version,
 			ReleaseURL:     OfficialReleasesPageURL,
 			NoSelfUpdate:   false,
 			IsPortable:     portable,
 		},
+	}
+	if dir, err := os.UserCacheDir(); err == nil {
+		u.cacheDir = filepath.Join(dir, "Veilora", "updates")
 	}
 	return u, nil
 }
@@ -216,24 +237,29 @@ func (su *SelfUpdater) setStatus(next UpdateStatus) {
 func (su *SelfUpdater) RunScheduledUpdateChecks() {
 	time.Sleep(3 * time.Second)
 
-	runBackgroundCheck := func() {
-		policy := su.config.GetUpdatePolicy()
-		if policy == config.UpdatePolicyDisabled {
-			return
-		}
-		status := su.CheckForUpdates(false)
-		if status.State == UpdateStateAvailable && su.eventsEmitter != nil {
-			su.eventsEmitter.OnUpdateAvailable()
-		}
-	}
-
-	runBackgroundCheck()
+	su.runBackgroundCheck()
 
 	ticker := time.NewTicker(checkInterval)
 	defer ticker.Stop()
 
 	for range ticker.C {
-		runBackgroundCheck()
+		su.runBackgroundCheck()
+	}
+}
+
+func (su *SelfUpdater) runBackgroundCheck() {
+	if su.config.GetUpdatePolicy() == config.UpdatePolicyDisabled {
+		return
+	}
+	status := su.CheckForUpdates(false)
+	if status.State != UpdateStateAvailable {
+		return
+	}
+	if su.eventsEmitter != nil {
+		su.eventsEmitter.OnUpdateAvailable()
+	}
+	if su.config.GetUpdatePolicy() == config.UpdatePolicyAutomatic && status.AssetURL != "" {
+		su.DownloadUpdate()
 	}
 }
 
@@ -264,9 +290,10 @@ func (su *SelfUpdater) CheckForUpdates(manual bool) UpdateStatus {
 		return current
 	}
 
-	// Don't clobber an active download or ready-to-install package on background checks.
-	if !manual && (current.State == UpdateStateDownloading || current.State == UpdateStateReady) {
-		return current
+	if current.State == UpdateStateReady {
+		if _, err := os.Stat(current.DownloadedPath); err == nil {
+			return current
+		}
 	}
 
 	su.setStatus(UpdateStatus{
@@ -364,6 +391,11 @@ func (su *SelfUpdater) DownloadUpdate() UpdateStatus {
 		}
 	}
 
+	if rel != nil {
+		if newer, err := su.isNewer(rel.Version); err != nil || !newer || cur.AvailableVersion != rel.Version {
+			return cur
+		}
+	}
 	if rel == nil || rel.AssetURL == "" {
 		next := UpdateStatus{
 			State:            UpdateStateError,
@@ -469,8 +501,14 @@ func (su *SelfUpdater) LaunchInstallerOrApply() (shouldRestartSelf bool, err err
 		return false, errors.New("no verified update package is ready to install")
 	}
 
-	if _, err := os.Stat(cur.DownloadedPath); err != nil {
-		return false, fmt.Errorf("downloaded update file is missing: %w", err)
+	// A package may sit in the temp directory for hours before the user accepts.
+	if err := verifyStagedPackage(cur.DownloadedPath, su.cachedRel); err != nil {
+		cur.State = UpdateStateError
+		cur.DownloadedPath = ""
+		cur.ErrorKind = "checksumMismatch"
+		cur.Error = err.Error()
+		su.setStatus(cur)
+		return false, err
 	}
 
 	if cur.InstallKind == "installer" && su.goos == "windows" {
@@ -495,6 +533,22 @@ func (su *SelfUpdater) LaunchInstallerOrApply() (shouldRestartSelf bool, err err
 	}
 	_ = os.Remove(cur.DownloadedPath)
 	return true, nil
+}
+
+func verifyStagedPackage(path string, rel *release) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return fmt.Errorf("open downloaded update: %w", err)
+	}
+	defer f.Close()
+	hash := sha256.New()
+	if _, err := io.Copy(hash, f); err != nil {
+		return fmt.Errorf("read downloaded update: %w", err)
+	}
+	if rel == nil || hex.EncodeToString(hash.Sum(nil)) != rel.SHA256 {
+		return errors.New("downloaded update has changed; download it again")
+	}
+	return nil
 }
 
 func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
@@ -523,13 +577,34 @@ func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
 		return nil, "unreachable", fmt.Errorf("decode release list: %w", err)
 	}
 
-	var best *githubRelease
+	expectedAsset, installKind := expectedAssetName(su.goos, su.goarch, su.isPortable)
+	_, rolling := rollingNumber(su.version)
+	var best, fallback *githubRelease
 	for i := range releases {
 		r := &releases[i]
 		if r.Draft || r.Prerelease {
 			continue
 		}
+		if rolling {
+			label := strings.TrimPrefix(r.Name, "Veilora ")
+			if _, valid := rollingNumber(label); r.TagName == "latest" && valid {
+				r.TagName = label
+				best = r
+				break
+			}
+			continue
+		}
 		if _, _, _, err := parseSemver(r.TagName); err != nil {
+			continue
+		}
+		if fallback == nil {
+			fallback = r
+		} else if newer, _ := isNewerVersion(fallback.TagName, r.TagName); newer {
+			fallback = r
+		}
+		if !slices.ContainsFunc(r.Assets, func(a githubAsset) bool {
+			return a.Name == expectedAsset && a.BrowserDownloadURL != ""
+		}) {
 			continue
 		}
 		if best == nil {
@@ -542,11 +617,15 @@ func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
 		}
 	}
 
+	if best == nil && rolling {
+		return nil, "unreachable", errors.New("rolling release metadata unavailable")
+	}
+	if best == nil {
+		best = fallback
+	}
 	if best == nil {
 		return nil, "", nil
 	}
-
-	expectedAsset, installKind := expectedAssetName(su.goos, su.goarch, su.isPortable)
 	var targetAsset *githubAsset
 	var checksumAsset *githubAsset
 	var manifestAsset *githubAsset
@@ -591,6 +670,13 @@ func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
 		}
 	}
 
+	if digest, ok := strings.CutPrefix(targetAsset.Digest, "sha256:"); ok {
+		if decoded, err := hex.DecodeString(digest); err != nil || len(decoded) != sha256.Size ||
+			(expectedHash != "" && !strings.EqualFold(digest, expectedHash)) {
+			return nil, "checksumMismatch", errors.New("release checksum metadata is inconsistent")
+		}
+		expectedHash = digest
+	}
 	return &release{
 		Version:     best.TagName,
 		Description: best.Body,
@@ -682,6 +768,13 @@ func (su *SelfUpdater) isNewer(version string) (bool, error) {
 }
 
 func isNewerVersion(current, candidate string) (bool, error) {
+	if installed, rolling := rollingNumber(current); rolling {
+		next, valid := rollingNumber(candidate)
+		if !valid {
+			return false, errors.New("expected rolling build number")
+		}
+		return next > installed, nil
+	}
 	cMaj, cMin, cPat, err := parseSemver(current)
 	if err != nil {
 		return false, fmt.Errorf("parse current version (%s): %w", current, err)
@@ -744,7 +837,18 @@ func (su *SelfUpdater) downloadAndVerifyFile(rel *release) (fileName string, err
 		return "", fmt.Errorf("unsupported update asset format: %s", ext)
 	}
 
-	tmpFile, err := os.CreateTemp("", "veilora-update-*"+ext)
+	// Reuse a verified download across launches until the user accepts it.
+	var dir, cached string
+	if su.goos == "windows" && su.cacheDir != "" {
+		if err := os.MkdirAll(su.cacheDir, 0700); err == nil {
+			dir = su.cacheDir
+			cached = filepath.Join(dir, filepath.Base(rel.AssetName))
+			if info, err := os.Lstat(cached); err == nil && info.Mode().IsRegular() && verifyStagedPackage(cached, rel) == nil {
+				return cached, nil
+			}
+		}
+	}
+	tmpFile, err := os.CreateTemp(dir, "veilora-update-*"+ext)
 	if err != nil {
 		return "", fmt.Errorf("create temporary file: %w", err)
 	}
@@ -821,6 +925,14 @@ func (su *SelfUpdater) downloadAndVerifyFile(rel *release) (fileName string, err
 		return "", fmt.Errorf("hash mismatch: expected %s, got %s", rel.SHA256, calculatedHash)
 	}
 
+	if cached != "" {
+		if err := tmpFile.Close(); err != nil {
+			return "", fmt.Errorf("close downloaded file: %w", err)
+		}
+		if os.Rename(tmpFile.Name(), cached) == nil {
+			return cached, nil
+		}
+	}
 	return tmpFile.Name(), nil
 }
 
@@ -878,7 +990,12 @@ func (su *SelfUpdater) applyUpdateForDarwin(tmpFile string) error {
 }
 
 func (su *SelfUpdater) applyUpdateForWindowsOrLinux(tmpFile string) error {
-	tempDir, err := os.MkdirTemp("", "unarchive-*")
+	currentExecPath, err := getExecPath()
+	if err != nil {
+		return fmt.Errorf("get exec path: %w", err)
+	}
+	// Stage on the executable's drive so portable installs can be renamed across folders.
+	tempDir, err := os.MkdirTemp(filepath.Dir(currentExecPath), ".veilora-update-*")
 	if err != nil {
 		return fmt.Errorf("create temp unarchive dir: %w", err)
 	}
@@ -886,11 +1003,6 @@ func (su *SelfUpdater) applyUpdateForWindowsOrLinux(tmpFile string) error {
 
 	if err := unarchive(tmpFile, tempDir); err != nil {
 		return fmt.Errorf("unzip file: %w", err)
-	}
-
-	currentExecPath, err := getExecPath()
-	if err != nil {
-		return fmt.Errorf("get exec path: %w", err)
 	}
 
 	oldExecPath := generateBackupName(currentExecPath)

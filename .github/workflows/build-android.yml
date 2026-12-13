@@ -31,6 +31,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     name: Android APK (${{ github.event.inputs.profile || 'preview' }})
     runs-on: ubuntu-latest
 
@@ -73,21 +75,61 @@ jobs:
         working-directory: vpn-mobile
         run: npx tsc --noEmit
 
+      - name: Test Android release selection
+        run: node --test vpn-mobile/tests/androidRelease.test.mjs
+
+      - name: Stamp production APK version code
+        if: inputs.profile == 'production'
+        id: version
+        working-directory: vpn-mobile
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const app = require('./app.json');
+          const version = app.expo.version;
+          if (!/^\d+\.\d+\.\d+$/.test(version)) throw Error('Expected stable Android version');
+          app.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+          fs.writeFileSync('app.json', JSON.stringify(app, null, 2));
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + version + '\n');
+          NODE
+
       - name: Expo prebuild (Android)
         working-directory: vpn-mobile
         run: npx expo prebuild --platform android --clean --no-install
 
       - name: Run native unit tests and build APK
         working-directory: vpn-mobile/android
-        env:
-          ANDROID_KEYSTORE_PATH: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEYSTORE_PATH || '' }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
-          ANDROID_KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEY_ALIAS || '' }}
-          ANDROID_KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.ANDROID_KEY_PASSWORD || '' }}
         run: |
           ./gradlew :veilora-vpn:testReleaseUnitTest :app:assembleRelease
           mkdir -p ../build
           cp app/build/outputs/apk/release/app-release*.apk ../build/app.apk
+
+      - name: Sign production APK with the persistent Android release key
+        if: inputs.profile == 'production'
+        working-directory: vpn-mobile/build
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PATH: ${{ secrets.ANDROID_KEYSTORE_PATH }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          test -x "$tools"
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
+            umask 077
+            ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/veilora-release.jks"
+            trap 'rm -f "$ANDROID_KEYSTORE_PATH"' EXIT
+            printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          fi
+          test -f "$ANDROID_KEYSTORE_PATH" || { echo "Configure ANDROID_KEYSTORE_BASE64 for production updates"; exit 1; }
+          "$tools" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out signed.apk app.apk
+          "$tools" verify signed.apk
+          "$(dirname "$tools")/aapt" dump badging signed.apk > badging.txt
+          grep -F "package: name='com.veilora.vpn' versionCode='$GITHUB_RUN_NUMBER'" badging.txt
+          mv signed.apk app.apk
 
       - name: Verify APK contents, ABIs, VpnService, and notices
         run: python scripts/verify-android-apk.py vpn-mobile/build/app.apk
@@ -114,8 +156,9 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: android-${{ github.run_number }}
-          name: Veilora VPN Android v${{ github.run_number }}
+          tag_name: android-v${{ needs.build.outputs.version }}-${{ github.run_number }}
+          make_latest: false
+          name: Veilora VPN Android v${{ needs.build.outputs.version }} (build ${{ github.run_number }})
           draft: true
           files: vpn-mobile/build/app.apk
           body: |

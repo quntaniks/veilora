@@ -1,11 +1,11 @@
+import { selectAndroidRelease } from "./androidRelease";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import Constants from "expo-constants";
 import { PermissionsAndroid, Platform } from "react-native";
 
 import { showUpdateNotification } from "@/modules/veilora-vpn";
 
-const GITHUB_RELEASES_URL = "https://api.github.com/repos/quntaniks/veilora/releases/latest";
-const LAST_CHECK_KEY = "@veilora/last_update_check";
+const GITHUB_RELEASES_URL = "https://api.github.com/repos/quntaniks/veilora/releases?per_page=100";
 const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
 
 export interface UpdateCheckResult {
@@ -16,26 +16,11 @@ export interface UpdateCheckResult {
   notes: string;
 }
 
-function normalizeVersion(raw: string): number[] {
-  return raw
-    .replace(/^v/i, "")
-    .split("-")[0]
-    .split(".")
-    .map((n) => parseInt(n, 10) || 0);
-}
-
-function isNewerVersion(latest: string, current: string): boolean {
-  const a = normalizeVersion(latest);
-  const b = normalizeVersion(current);
-  const len = Math.max(a.length, b.length);
-  for (let i = 0; i < len; i++) {
-    const av = a[i] ?? 0;
-    const bv = b[i] ?? 0;
-    if (av > bv) return true;
-    if (av < bv) return false;
-  }
-  return false;
-}
+const buildCode = Constants.platform?.android?.versionCode ?? Constants.expoConfig?.android?.versionCode ?? 1;
+export const currentVersion = (Constants.expoConfig?.version ?? "Unknown") + " (build " + buildCode + ")";
+const LAST_CHECK_KEY = "@veilora/android_check_" + buildCode;
+const LAST_NOTICE = "@veilora/android_last_notice";
+let pending: Promise<UpdateCheckResult | null> | undefined;
 
 async function ensureNotificationPermission(): Promise<boolean> {
   if (Platform.OS !== "android" || Platform.Version < 33) return true;
@@ -53,7 +38,7 @@ export async function checkForAppUpdate(options?: {
   notify?: boolean;
   respectThrottle?: boolean;
 }): Promise<UpdateCheckResult | null> {
-  const currentVersion = Constants.expoConfig?.version ?? "1.0.0";
+  if (Platform.OS !== "android") return null;
   if (options?.respectThrottle) {
     try {
       const last = await AsyncStorage.getItem(LAST_CHECK_KEY);
@@ -63,8 +48,15 @@ export async function checkForAppUpdate(options?: {
     } catch {}
   }
 
+  if (!pending) {
+    pending = fetchUpdate(options?.notify ?? false).finally(() => { pending = undefined; });
+  }
+  return pending;
+}
+
+async function fetchUpdate(notify: boolean): Promise<UpdateCheckResult | null> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 5000);
+  const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const res = await fetch(GITHUB_RELEASES_URL, {
       signal: controller.signal,
@@ -72,38 +64,33 @@ export async function checkForAppUpdate(options?: {
     });
     if (!res.ok) return null;
     const data = await res.json();
-    const tag = typeof data?.tag_name === "string" ? data.tag_name : "";
-    if (!tag) return null;
-
-    await AsyncStorage.setItem(LAST_CHECK_KEY, String(Date.now())).catch(() => {});
-
-    const latestVersion = tag.replace(/^v/i, "");
-    const apkAsset = Array.isArray(data?.assets)
-      ? data.assets.find((a: any) => typeof a?.name === "string" && a.name.endsWith(".apk"))
-      : null;
-    const downloadUrl =
-      apkAsset?.browser_download_url ||
-      data?.html_url ||
-      "https://github.com/quntaniks/veilora/releases";
-    const notes =
-      typeof data?.body === "string"
-        ? data.body.trim().split("\n")[0].slice(0, 140)
-        : "";
-    const updateAvailable = isNewerVersion(latestVersion, currentVersion);
-
-    if (updateAvailable && options?.notify) {
-      const allowed = await ensureNotificationPermission();
-      if (allowed) {
-        await showUpdateNotification(latestVersion, downloadUrl, notes || undefined);
+    if (!Array.isArray(data)) return null;
+    const release = selectAndroidRelease(data);
+    if (!release) {
+      await AsyncStorage.setItem(LAST_CHECK_KEY, String(Date.now())).catch(() => {});
+      return null;
+    }
+    const updateAvailable = release.code > buildCode;
+    if (updateAvailable && notify) {
+      const previous = await AsyncStorage.getItem(LAST_NOTICE).catch(() => null);
+      if (previous !== String(release.code)) {
+        try {
+          if (await ensureNotificationPermission() &&
+              await showUpdateNotification(release.version, release.url, release.notes || undefined)) {
+            await AsyncStorage.setItem(LAST_NOTICE, String(release.code));
+          }
+        } catch {
+          // Notification failures must not hide a valid update in Settings.
+        }
       }
     }
-
+    await AsyncStorage.setItem(LAST_CHECK_KEY, String(Date.now())).catch(() => {});
     return {
       currentVersion,
-      latestVersion,
+      latestVersion: release.version,
       updateAvailable,
-      downloadUrl,
-      notes,
+      downloadUrl: release.url,
+      notes: release.notes,
     };
   } catch {
     return null;
