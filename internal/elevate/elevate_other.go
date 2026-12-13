@@ -8,6 +8,6 @@ func IsElevated() bool {
 }
 
 // RelaunchElevated is a no-op on non-Windows platforms.
-func RelaunchElevated() error {
+func RelaunchElevated(...string) error {
 	return nil
 }

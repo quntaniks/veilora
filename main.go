@@ -13,6 +13,7 @@ import (
 	"github.com/irbis-sh/zen-desktop/internal/autostart"
 	"github.com/irbis-sh/zen-desktop/internal/config"
 	"github.com/irbis-sh/zen-desktop/internal/constants"
+	"github.com/irbis-sh/zen-desktop/internal/elevate"
 	"github.com/irbis-sh/zen-desktop/internal/logger"
 	"github.com/irbis-sh/zen-desktop/internal/vpn"
 	"github.com/wailsapp/wails/v2"
@@ -29,12 +30,31 @@ const (
 //go:embed all:frontend/dist
 var assets embed.FS
 
+// Request elevation before Wails takes the single-instance lock. The launcher
+// must exit even when the user cancels UAC or the elevated child fails.
+func allowDesktopStart(elevated, attempted bool, relaunch func(...string) error) bool {
+	if elevated {
+		return true
+	}
+	if !attempted {
+		if err := relaunch("--elevation-requested"); err != nil {
+			log.Printf("administrator launch canceled or failed: %v", err)
+		}
+	}
+	return false
+}
+
 func main() {
+	attempted := flag.Bool("elevation-requested", false, "Prevent repeated Windows elevation prompts")
 	startOnDomReady := flag.Bool("start", false, "Start the service when DOM is ready")
 	startHidden := flag.Bool("hidden", false, "Start the application in hidden mode")
 	uninstallCA := flag.Bool("uninstall-ca", false, "Uninstall the CA and exit")
 	uninstallVPN := flag.Bool("uninstall-vpn", false, "Uninstall Veilora-owned VPN components and exit")
 	flag.Parse()
+
+	if !*uninstallCA && !*uninstallVPN && !allowDesktopStart(elevate.IsElevated(), *attempted, elevate.RelaunchElevated) {
+		return
+	}
 
 	err := logger.SetupLogger()
 	if err != nil {

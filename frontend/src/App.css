@@ -416,15 +416,9 @@
 
 .content.is-overview .content__body {
   padding: 0;
-  overflow: hidden;
+  overflow-y: auto;
   container-type: inline-size;
   container-name: overview;
-}
-
-@media (max-width: 859px) {
-  .content.is-overview .content__body {
-    overflow-y: auto;
-  }
 }
 
 .content__topbar {
@@ -486,7 +480,7 @@
   margin-bottom: 18px;
 }
 
-#app h1 {
+.page-heading h1 {
   margin: 0 0 4px;
   font-size: 26px;
   line-height: 32px;

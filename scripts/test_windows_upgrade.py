@@ -9,7 +9,7 @@ Tests and verifies:
 4. Locked executable retry: successfully replacing the executable after process termination.
 5. Windows autostart entry migration: quotes executable path, migrates existing
    installed/portable paths, and leaves autostart disabled for users who turned it off.
-6. Application startup without unconditional elevation (asInvoker manifest + adapter-only elevation).
+6. The asInvoker launcher handles elevation before Wails starts, never in the UI callback.
 7. Window title-bar icon preservation: RT_GROUP_ICON ID 3 (winc.AppIconID) in PE resources.
 8. Architecture coverage: amd64 and arm64 installer and portable package validation.
 """
@@ -124,8 +124,10 @@ class WindowsUpgradeTestSuite(unittest.TestCase):
         self.assertIn('requestedExecutionLevel level="asInvoker"', content)
         self.assertNotIn('requestedExecutionLevel level="requireAdministrator"', content)
 
-    def test_app_startup_has_no_unconditional_elevation(self):
-        """Verifies internal/app/app_windows.go does not force UAC elevation on startup."""
+    def test_wails_callback_does_not_repeat_elevation(self):
+        """Keep the elevation request before the Wails single-instance lock."""
+        main = (self.app_win_path.parents[2] / "main.go").read_text(encoding="utf-8")
+        self.assertLess(main.index("!allowDesktopStart("), main.index("wails.Run("))
         self.assertTrue(self.app_win_path.exists(), f"Missing {self.app_win_path}")
         content = self.app_win_path.read_text(encoding="utf-8")
 

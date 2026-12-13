@@ -21,15 +21,21 @@ interface WorldMapProps {
 // Geometry and relay coordinates come from the same mobile Natural Earth asset.
 const mobileMap = new DOMParser().parseFromString(VEILORA_WORLD_SVG_RAW, 'image/svg+xml').documentElement;
 const WORLD_MAP_WIDTH = Number(mobileMap.getAttribute('width'));
-const countries = Array.from(mobileMap.children, (group) => ({
-  name: group.id,
-  paths: Array.from(group.querySelectorAll('path'), (path) => path.getAttribute('d') ?? ''),
-}));
+const countryPaths = new Map<string, string[]>();
+for (const group of mobileMap.children) {
+  const paths = countryPaths.get(group.id) ?? [];
+  for (const path of group.querySelectorAll('path')) {
+    const geometry = path.getAttribute('d');
+    if (geometry) paths.push(geometry);
+  }
+  countryPaths.set(group.id, paths);
+}
+const countries = Array.from(countryPaths);
 
 const CountryLand = memo(function CountryLand({ highlighted }: { highlighted?: string }) {
   return (
     <g className="world-map__countries" pointerEvents="none">
-      {countries.map(({ name, paths }) => (
+      {countries.map(([name, paths]) => (
         <g key={name} className={name === highlighted ? 'is-highlighted' : undefined}>
           {paths.map((d, i) => (
             <path key={i} d={d} />

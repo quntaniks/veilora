@@ -22,7 +22,7 @@ func IsElevated() bool {
 }
 
 // RelaunchElevated triggers a Windows UAC prompt to restart the current process with administrator rights.
-func RelaunchElevated() error {
+func RelaunchElevated(extra ...string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -37,7 +37,7 @@ func RelaunchElevated() error {
 	}
 
 	var argsStr string
-	for i, arg := range os.Args[1:] {
+	for i, arg := range append(extra, os.Args[1:]...) {
 		if i > 0 {
 			argsStr += " "
 		}
