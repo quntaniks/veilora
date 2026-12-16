@@ -118,7 +118,6 @@ export function SafariDemo({
       >
         <ReactCompareSlider
           style={{ width: '100%', height: '100%' }}
-          position={50}
           handle={<MacOSCompareHandle />}
           itemOne={
             itemOne ?? (

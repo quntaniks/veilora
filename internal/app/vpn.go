@@ -62,6 +62,10 @@ func (a *App) StartVPNFromTray() error {
 	if !elevate.IsElevated() {
 		return errVPNNeedsAdmin
 	}
+	if a.config.GetOpenVPNGuard() {
+		// Never fall back to an unprotected engine when the user requested protection.
+		return a.vpnManager.ConnectBest("", vpn.EngineOpenVPN, true, true)
+	}
 	engines := a.vpnManager.AvailableEngines()
 	for _, engine := range []vpn.EngineType{vpn.EngineOpenVPN, vpn.EngineSoftEther} {
 		for _, available := range engines {

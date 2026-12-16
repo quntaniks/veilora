@@ -190,3 +190,24 @@ func TestCancelledDiscoveryDoesNotStartEngine(t *testing.T) {
 		t.Fatal("cancelled engine was started")
 	}
 }
+
+type testGuard struct{ closed bool }
+
+func (g *testGuard) Close() error { g.closed = true; return nil }
+
+func TestGuardSurvivesUnexpectedLossUntilDisconnect(t *testing.T) {
+	m, _ := newSupervisorFixture(t)
+	guard := &testGuard{}
+	m.guard = guard
+	m.stopMon = make(chan struct{})
+	m.handleStatusUpdate(Status{State: StateDisconnected}, m.stopMon, false)
+	if guard.closed || !m.GetConnectionInfo().KillSwitchOn {
+		t.Fatal("lost protection on tunnel loss")
+	}
+	if err := m.ConnectBest("", EngineOpenVPN, false, false); err != errGuardActive {
+		t.Fatalf("unexpected discovery while traffic is blocked: %v", err)
+	}
+	if err := m.Disconnect(); err != nil || !guard.closed || m.GetConnectionInfo().KillSwitchOn {
+		t.Fatal("failed to release protection")
+	}
+}

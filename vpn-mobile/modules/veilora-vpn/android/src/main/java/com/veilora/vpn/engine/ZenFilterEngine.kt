@@ -319,8 +319,6 @@ class ZenFilterEngine private constructor() {
   }
 
   fun getStats(): EngineStatsSnapshot {
-    val totalBlocked = adsBlocked.get() + trackersBlocked.get() + malwareBlocked.get() +
-      socialBlocked.get() + adultBlocked.get() + customBlocked.get()
     return EngineStatsSnapshot(
       totalQueries = totalQueries.get(),
       adsBlocked = adsBlocked.get(),
@@ -329,7 +327,6 @@ class ZenFilterEngine private constructor() {
       socialBlocked = socialBlocked.get(),
       adultBlocked = adultBlocked.get(),
       customBlocked = customBlocked.get(),
-      bandwidthSavedKb = totalBlocked * 35L,
       activeRuleCount = blockTrie.size(),
     )
   }

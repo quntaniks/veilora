@@ -61,6 +61,8 @@ export function VPN() {
     setSelectedServer,
     autoSelect,
     setAutoSelect,
+    killSwitch,
+    setKillSwitch,
     dnsProtect,
     setDnsProtect,
     favorites,
@@ -258,7 +260,11 @@ export function VPN() {
           <Button
             intent={isConnected ? 'danger' : 'primary'}
             loading={isTransitioning && !isConnecting}
-            disabled={(isTransitioning && !isConnecting) || (!isConnected && !availableEngines.includes(engine))}
+            disabled={
+              (vpnInfo.killSwitchOn && !isConnected) ||
+              (isTransitioning && !isConnecting) ||
+              (!isConnected && !availableEngines.includes(engine))
+            }
             className="vpn-bar__primary-btn"
             onClick={isConnected ? handleDisconnect : handleConnect}
           >
@@ -271,7 +277,12 @@ export function VPN() {
             </Button>
           )}
 
-          {vpnState === 'error' && availableEngines.includes(engine) && (
+          {vpnInfo.killSwitchOn && !isConnected && (
+            <Button intent="warning" onClick={handleDisconnect}>
+              Release kill switch
+            </Button>
+          )}
+          {vpnState === 'error' && !vpnInfo.killSwitchOn && availableEngines.includes(engine) && (
             <Button intent="primary" variant="outlined" icon="refresh" onClick={handleConnect}>
               Retry
             </Button>
@@ -367,7 +378,7 @@ export function VPN() {
               <div>
                 <label htmlFor="vpn-autoconnect-switch">Auto-connect on launch</label>
                 <div>
-                  <span>Automatically initiate VPN connection when Veilora starts</span>
+                  <span>Connect to the best available OpenVPN relay when Veilora starts</span>
                 </div>
               </div>
               <FluidSwitch
@@ -380,6 +391,26 @@ export function VPN() {
                 }}
               />
             </div>
+
+            {engine === 'openvpn' && /Windows/i.test(navigator.userAgent) && (
+              <div className="vpn-advanced__row">
+                <div>
+                  <label htmlFor="vpn-guard">Kill switch (experimental)</label>
+                  <div>
+                    <span>
+                      After OpenVPN connects, block outside traffic if the tunnel drops. Disconnect or quit to release.
+                      Requires bundled Windows OpenVPN. Also applies to tray connections.
+                    </span>
+                  </div>
+                </div>
+                <FluidSwitch
+                  id="vpn-guard"
+                  checked={killSwitch}
+                  disabled={isTransitioning || isConnected || vpnInfo.killSwitchOn}
+                  onChange={setKillSwitch}
+                />
+              </div>
+            )}
 
             <div className="vpn-advanced__row">
               <div>

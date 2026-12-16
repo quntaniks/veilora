@@ -245,7 +245,7 @@ export default function BlockerScreen() {
           description={
             enabled
               ? `${activeRulesCount.toLocaleString()} filter rules active`
-              : "Filtering paused — traffic unfiltered"
+              : "Standalone DNS blocking is off"
           }
           titleStyle={{ color: colors.foreground, fontWeight: "600" }}
           descriptionStyle={{ color: colors.mutedForeground }}
@@ -299,10 +299,10 @@ export default function BlockerScreen() {
           <View style={[styles.metricDivider, { backgroundColor: colors.border }]} />
           <View style={styles.metricItem}>
             <Text variant="headlineSmall" style={{ color: colors.primary, fontWeight: "700" }}>
-              {(stats.bandwidthSavedKb / 1024).toFixed(1)} MB
+              {stats.totalRequests.toLocaleString()}
             </Text>
             <Text variant="labelSmall" style={{ color: colors.mutedForeground, marginTop: 2 }}>
-              Saved
+              DNS queries
             </Text>
           </View>
         </View>

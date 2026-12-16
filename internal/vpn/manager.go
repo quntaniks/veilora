@@ -5,7 +5,9 @@ package vpn
 import (
 	"errors"
 	"fmt"
+	"io"
 	"log"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -46,8 +48,10 @@ type Manager struct {
 	retryInterval  time.Duration
 	connectTimeout time.Duration
 
-	dnsProtection *DNSProtection
-	vpngateClient *vpngate.Client
+	guard          io.Closer
+	guardRequested bool
+	dnsProtection  *DNSProtection
+	vpngateClient  *vpngate.Client
 
 	// onStatusChange is called each time the connection status changes.
 	onStatusChange func(ConnectionInfo)
@@ -114,6 +118,8 @@ func (m *Manager) GetCountries() ([]string, error) {
 	return m.vpngateClient.Countries()
 }
 
+var errGuardActive = errors.New("traffic blocked after VPN loss; release the kill switch in VPN settings first")
+
 // ConnectBest selects the best server for the given country and connects, with auto-failover
 // to the next best servers if the first fails to connect within 15 seconds.
 func (m *Manager) ConnectBest(country string, engine EngineType, killSwitch, dnsProtect bool) error {
@@ -121,6 +127,10 @@ func (m *Manager) ConnectBest(country string, engine EngineType, killSwitch, dns
 	if m.active != nil {
 		m.mu.Unlock()
 		return errors.New("already connected — disconnect first")
+	}
+	if m.guard != nil {
+		m.mu.Unlock()
+		return errGuardActive
 	}
 	m.requestID++
 	requestID := m.requestID
@@ -137,8 +147,8 @@ func (m *Manager) connectCandidates(servers []vpngate.Server, engine EngineType,
 }
 
 func (m *Manager) connectCandidatesFor(servers []vpngate.Server, engine EngineType, killSwitch, dnsProtect bool, requestID uint64) error {
-	if killSwitch {
-		return errors.New("kill switch is unavailable: a verified tunnel-aware implementation is required")
+	if killSwitch && !m.supportsGuard(engine) {
+		return errors.New("kill switch requires bundled Windows OpenVPN")
 	}
 	if len(servers) == 0 {
 		return errors.New("no VPN servers found")
@@ -159,6 +169,7 @@ func (m *Manager) connectCandidatesFor(servers []vpngate.Server, engine EngineTy
 		return errors.New("already connected — disconnect first")
 	}
 	m.cancelAutoLocked()
+	m.guardRequested = killSwitch
 	cancel := make(chan struct{})
 	m.autoCancel = cancel
 	var err error
@@ -203,7 +214,7 @@ func (m *Manager) autoFailoverMonitor(backups []vpngate.Server, engine EngineTyp
 		case <-ticker.C:
 		}
 		m.mu.Lock()
-		if m.autoCancel != cancel {
+		if m.autoCancel != cancel || m.guard != nil {
 			m.mu.Unlock()
 			return
 		}
@@ -269,8 +280,8 @@ func (m *Manager) autoFailoverMonitor(backups []vpngate.Server, engine EngineTyp
 
 // ConnectToServer connects to a specific VPNGate server.
 func (m *Manager) ConnectToServer(server vpngate.Server, engine EngineType, killSwitch, dnsProtect bool) error {
-	if killSwitch {
-		return errors.New("kill switch is unavailable: a verified tunnel-aware implementation is required")
+	if killSwitch && !m.supportsGuard(engine) {
+		return errors.New("kill switch requires bundled Windows OpenVPN")
 	}
 	m.mu.Lock()
 	if m.active != nil {
@@ -279,6 +290,7 @@ func (m *Manager) ConnectToServer(server vpngate.Server, engine EngineType, kill
 	}
 	m.requestID++
 	m.cancelAutoLocked()
+	m.guardRequested = killSwitch
 	err := m.connectLocked(server, engine, dnsProtect)
 	info := m.connInfo
 	m.mu.Unlock()
@@ -287,6 +299,9 @@ func (m *Manager) ConnectToServer(server vpngate.Server, engine EngineType, kill
 }
 
 func (m *Manager) connectLocked(server vpngate.Server, engine EngineType, dnsProtect bool) error {
+	if m.guard != nil {
+		return errGuardActive
+	}
 	eng, ok := m.engines[engine]
 	if !ok || !eng.Available() {
 		return fmt.Errorf("requested VPN engine %q is not available", engine)
@@ -340,7 +355,7 @@ func (m *Manager) disconnectLocked() error {
 	}
 	err = errors.Join(err, dnsErr)
 	m.connInfo.DNSProtectionOn = m.connInfo.Status.State == StateConnected && m.dnsProtection.IsEnabled()
-	m.connInfo.KillSwitchOn = false
+	m.connInfo.KillSwitchOn = m.guard != nil
 	return err
 }
 
@@ -349,6 +364,15 @@ func (m *Manager) Disconnect() error {
 	m.requestID++
 	m.cancelAutoLocked()
 	err := m.disconnectLocked()
+	m.guardRequested = false
+	if m.guard != nil {
+		if closeErr := m.guard.Close(); closeErr != nil {
+			err = errors.Join(err, closeErr)
+		} else {
+			m.guard = nil
+			m.connInfo.KillSwitchOn = false
+		}
+	}
 	m.connInfo.Status = Status{State: StateDisconnected}
 	m.connInfo.DNSProtectionOn = false
 	if err != nil {
@@ -378,11 +402,33 @@ func (m *Manager) GetConnectionInfo() ConnectionInfo {
 	return m.connInfo
 }
 
-// SetKillSwitch enables or disables the kill switch.
+func (m *Manager) supportsGuard(engine EngineType) bool {
+	_, bundled := m.engines[engine].(*OpenVPNEngine)
+	return runtime.GOOS == "windows" && engine == EngineOpenVPN && bundled && len(embeddedVPN()) > 0
+}
+
+// SetKillSwitch changes protection for the current session only.
 func (m *Manager) SetKillSwitch(enabled bool) error {
-	if enabled {
-		return errors.New("kill switch is unavailable: a verified tunnel-aware implementation is required")
+	m.mu.Lock()
+	defer m.notify(ConnectionInfo{})
+	defer m.mu.Unlock()
+	if enabled && m.guard == nil {
+		if m.connInfo.Status.State != StateConnected || !m.supportsGuard(m.connInfo.Engine) {
+			return errors.New("connect using bundled Windows OpenVPN first")
+		}
+		guard, err := startTunnelGuard(m.active, m.connInfo.ServerIP)
+		if err != nil {
+			return err
+		}
+		m.guard = guard
+	} else if !enabled && m.guard != nil {
+		if err := m.guard.Close(); err != nil {
+			return err
+		}
+		m.guard = nil
 	}
+	m.guardRequested = enabled
+	m.connInfo.KillSwitchOn = m.guard != nil
 	return nil
 }
 
@@ -425,6 +471,14 @@ func (m *Manager) handleStatusUpdate(status Status, source <-chan struct{}, dnsP
 		return
 	}
 	log.Printf("vpn: state=%s msg=%s", status.State, status.Message)
+	if status.State == StateConnected && m.guardRequested && m.guard == nil {
+		guard, err := startTunnelGuard(m.active, m.connInfo.ServerIP)
+		if err != nil {
+			status = Status{State: StateError, Message: "Kill switch setup failed: " + err.Error()}
+		} else {
+			m.guard = guard
+		}
+	}
 	if status.State == StateConnected && dnsProtect {
 		if err := m.dnsProtection.Enable(); err != nil {
 			status = Status{State: StateError, Message: fmt.Sprintf("DNS setup failed: %v", err)}
@@ -435,9 +489,12 @@ func (m *Manager) handleStatusUpdate(status Status, source <-chan struct{}, dnsP
 			status = Status{State: StateError, Message: status.Message + "; cleanup failed: " + err.Error()}
 		}
 	}
+	if m.guard != nil && (status.State == StateDisconnected || status.State == StateError) {
+		status = Status{State: StateError, Message: "VPN lost. Traffic blocked. Open VPN and release the kill switch to reconnect."}
+	}
 	m.connInfo.Status = status
 	m.connInfo.DNSProtectionOn = m.connInfo.Status.State == StateConnected && m.dnsProtection.IsEnabled()
-	m.connInfo.KillSwitchOn = false
+	m.connInfo.KillSwitchOn = m.guard != nil
 	info := m.connInfo
 	m.mu.Unlock()
 	m.notify(info)

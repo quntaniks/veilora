@@ -18,7 +18,7 @@ export function AssetPortInput() {
   useEffect(() => {
     (async () => {
       const port = await GetAssetPort();
-      setState({ ...state, port, loading: false });
+      setState({ port, loading: false });
     })();
   }, []);
 

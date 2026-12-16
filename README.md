@@ -7,19 +7,19 @@ Veilora is a Go/Wails desktop application with a React interface, built on [Zen]
 
 ## Downloads
 
-Downloads are published automatically and links below update with the latest build. New commits pushed to `main` refresh the rolling release assets.
+Successful desktop builds on main refresh the rolling Windows and Linux assets. Android production releases are published separately.
 
 | Platform | Architecture | Download |
 | --- | --- | --- |
-| Windows | AMD64 installer | [Download for Windows x64](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-amd64-installer.exe) |
-| Windows | AMD64 portable | [Veilora_windows_amd64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_amd64.zip) |
-| Windows | ARM64 installer | [Download for Windows ARM64](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-arm64-installer.exe) |
-| Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_windows_arm64.zip) |
-| Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_amd64.tar.gz) |
-| Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/quntaniks/veilora/releases/latest/download/Veilora_linux_arm64.tar.gz) |
-| Android | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | [Veilora-android.apk](https://github.com/quntaniks/veilora/releases/latest/download/Veilora-android.apk) |
+| Windows | AMD64 installer | [Download for Windows x64](https://github.com/quntaniks/veilora/releases/download/latest/Veilora-amd64-installer.exe) |
+| Windows | AMD64 portable | [Veilora_windows_amd64.zip](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_windows_amd64.zip) |
+| Windows | ARM64 installer | [Download for Windows ARM64](https://github.com/quntaniks/veilora/releases/download/latest/Veilora-arm64-installer.exe) |
+| Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_windows_arm64.zip) |
+| Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_linux_amd64.tar.gz) |
+| Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_linux_arm64.tar.gz) |
+| Android | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | [Android production releases](https://github.com/quntaniks/veilora/releases?q=android-v) |
 
-GitHub [All releases](https://github.com/quntaniks/veilora/releases) contains versioned and rolling builds. `Veilora-android.apk` is currently debug-signed; Windows and macOS signatures depend on repository signing credentials.
+Use Android releases tagged android-vX.Y.Z-N containing app.apk. An empty list means no production APK is available. The older debug-signed preview has a different signing identity. Back up profiles before migrating, since Android may require removing that preview first.
 
 ## Interface
 
@@ -36,8 +36,8 @@ The desktop interface uses restrained light/dark surfaces, keyboard-accessible n
 | --- | --- |
 | Desktop application | Windows executable builds and launches; overview, navigation, settings, and both themes inspected. |
 | Ad blocking | Local HTTP/HTTPS proxy, filter subscriptions, custom rules, app routing, and request history are implemented. Live filtering has not been verified in this fork. |
-| VPN | Standalone Windows builds include OpenVPN, its DLLs, and a signed TAP driver; no existing OpenVPN or SoftEther installation is needed. Administrator rights are required for adapter setup. SoftEther remains optional. The kill switch is unavailable; live connectivity and leak protection remain unverified. |
-| Mobile | Standalone Android OpenVPN client (`vpn-mobile/`) using Android `VpnService` and pinned `ics-openvpn` `v0.7.69` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), with `.ovpn` profile sanitization, custom tunnel DNS, and optional profile sharing; DNS Shield probes Android Private DNS directly. APK packaging, TypeScript checks, and sanitizer unit tests pass; live tunnel establishment and traffic routing remain unverified on a device or emulator. |
+| VPN | Standalone Windows builds include OpenVPN, its DLLs, and a signed TAP driver; no existing OpenVPN or SoftEther installation is needed. Windows asks for administrator approval at startup, including sign-in. The optional experimental kill switch applies after bundled OpenVPN connects from the main window, tray or auto-connect and ends on explicit disconnect or app exit. SoftEther remains optional; live connectivity and leak protection remain unverified. |
+| Mobile | Standalone Android OpenVPN client (`vpn-mobile/`) using Android `VpnService` and pinned `ics-openvpn` `v0.7.69` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), with `.ovpn` profile sanitization, custom tunnel DNS, and optional profile sharing; Standalone DNS blocking and OpenVPN are mutually exclusive. APK packaging, TypeScript checks, and sanitizer unit tests pass; live tunnel establishment and traffic routing remain unverified on a device or emulator. |
 | Updates | Automatic updates are disabled to prevent this fork from installing upstream Zen releases. |
 
 HTTPS filtering requires a locally generated root certificate. Read the [privacy notes](PRIVACY_POLICY.md) and [security notes](SECURITY.md) before enabling it. A successful build is not proof of working VPN protection.
@@ -48,13 +48,13 @@ Requirements:
 
 - Go **1.26.1+**, as declared in [go.mod](go.mod).
 - Node.js **24.14.1+** and npm.
-- Wails **v2.11.0**, matching the Go dependency.
+- Wails **v2.13.0**, matching the Go dependency.
 - Windows: WebView2. See [platform prerequisites](docs/internal/requirements.md) for other systems.
 - Windows standalone builds: Visual Studio 2022 C++ tools, CMake, and Python 3 (build-time only).
 - Optional: Go Task and golangci-lint v2 for the repository commands.
 
 ```powershell
-go install github.com/wailsapp/wails/v2/cmd/wails@v2.11.0
+go install github.com/wailsapp/wails/v2/cmd/wails@v2.13.0
 cd frontend
 npm ci
 cd ..
@@ -130,4 +130,6 @@ Veilora is a fork maintained in [quntaniks/veilora](https://github.com/quntaniks
 
 ## CI and release setup
 
-Build and lint workflows track `main`. Windows artifacts are unsigned unless repository variable `SIGNPATH_ENABLED=true` and the fork's SignPath variables/token are configured. Signed macOS builds require `MACOS_SIGNING_ENABLED=true` and Apple credentials; the combined release job requires all platform builds. Android APKs are built on the runner via Gradle in [build-android.yml](.github/workflows/build-android.yml) (`workflow_dispatch`, using optional `ANDROID_KEYSTORE_*` secrets); `preview` uploads an Actions artifact without publishing a release, and `production` creates a draft release. Release outputs remain drafts. Inherited updater-manifest and automated PR workflows are disabled for this fork.
+The Windows rolling channel compares workflow build numbers. Stable installs use published semantic versions. Choosing the rolling installer switches channels. Automatic downloads verify SHA-256 and installation still requires confirmation. Windows signing depends on SignPath configuration.
+
+Android pushes produce preview artifacts only. Configure ANDROID_KEYSTORE_BASE64 with the persistent keystore, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as GitHub Actions secrets. Keep a secure backup of the original key. The production workflow checks the public certificate SHA-256 fingerprint against the pinned Veilora identity. Dispatch the Android workflow with the production profile, verify the displayed signing fingerprint and test the draft APK before publishing. Keep the tag and asset names unchanged. The updater compares the release build number against the installed version code.

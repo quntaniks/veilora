@@ -212,6 +212,15 @@ class VeiloraVpnModule : Module() {
       return@AsyncFunction ZenFilterEngine.instance.getCustomRulesDetailed()
     }
 
+    AsyncFunction("resetEngineStats") {
+      ZenFilterEngine.instance.resetStats()
+      VpnStateStore.update { it.copy(
+        adsBlockedCount = 0L, trackersBlockedCount = 0L, malwareBlockedCount = 0L,
+        queriesTotalCount = 0L, lastBlockedDomain = null, lastBlockedCategory = null,
+      ) }
+      Unit
+    }
+
     AsyncFunction("getEngineStats") {
       return@AsyncFunction ZenFilterEngine.instance.getStats().toMap()
     }

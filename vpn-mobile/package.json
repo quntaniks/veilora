@@ -44,8 +44,7 @@
     "react-native-svg": "15.12.1",
     "react-native-web": "^0.21.0",
     "typescript": "~5.9.2",
-    "zod": "^3.25.76",
-    "zod-validation-error": "^3.4.0"
+    "@react-native/metro-config": "0.81.5"
   },
   "dependencies": {
     "@gorhom/bottom-sheet": "^5.2.14",
@@ -56,5 +55,17 @@
     "expo-sharing": "~14.0.8",
     "react-native-keyboard-controller": "^1.18.5",
     "react-native-paper": "^5.15.5"
+  },
+  "overrides": {
+    "minimatch@>=7 <11.0.13": "11.0.13",
+    "glob@<14.0.6": "14.0.6",
+    "brace-expansion@<1.1.21": "1.1.21",
+    "tar": "8.0.2",
+    "postcss": "8.5.23",
+    "semver@>=7 <7.8.6": "7.8.6",
+    "css-what": "8.1.0",
+    "decode-uri-component": "0.5.1",
+    "metro": "0.83.8",
+    "react-native": "$react-native"
   }
 }

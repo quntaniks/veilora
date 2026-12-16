@@ -17,7 +17,7 @@ export function PortInput() {
   useEffect(() => {
     (async () => {
       const port = await GetPort();
-      setState({ ...state, port, loading: false });
+      setState({ port, loading: false });
     })();
   }, []);
 

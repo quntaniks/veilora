@@ -8,6 +8,7 @@ import {
   VPNGetStatus,
   VPNRefreshServers,
 } from 'wails/go/app/App';
+import { GetOpenVPNGuard, SetOpenVPNGuard } from 'wails/go/config/Config';
 import { vpn } from 'wails/go/models';
 import { EventsOn } from 'wails/runtime/runtime';
 
@@ -104,6 +105,8 @@ interface VPNStateContextType {
   setSelectedServer: (server: VPNServer | null) => void;
   autoSelect: boolean;
   setAutoSelect: (auto: boolean) => void;
+  killSwitch: boolean;
+  setKillSwitch: (enabled: boolean) => void;
   dnsProtect: boolean;
   setDnsProtect: (protect: boolean) => void;
   favorites: string[];
@@ -160,6 +163,19 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
   const [countryFilter, setCountryFilter] = useState('');
   const [selectedServer, setSelectedServerState] = useState<VPNServer | null>(null);
   const [autoSelect, setAutoSelect] = useState(true);
+  const [killSwitch, setGuard] = useState(false);
+  const [guardReady, setGuardReady] = useState(false);
+  const setKillSwitch = useCallback(async (value: boolean) => {
+    setGuardReady(false);
+    try {
+      await SetOpenVPNGuard(value);
+      setGuard(value);
+    } catch {
+      setVpnError('Could not save the OpenVPN kill switch setting.');
+    } finally {
+      setGuardReady(true);
+    }
+  }, []);
   const [dnsProtect, setDnsProtect] = useState(true);
   const [favorites, setFavorites] = useState<string[]>(loadSavedFavorites);
   const [vpnError, setVpnError] = useState<string | null>(null);
@@ -283,6 +299,7 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       : rawVpnState;
   const isConnected = rawVpnState === 'connected' && pendingAction !== 'disconnecting';
   const isTransitioning =
+    !guardReady ||
     pendingAction !== null ||
     rawVpnState === 'preparing' ||
     rawVpnState === 'connecting' ||
@@ -297,9 +314,9 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       const target = serverOverride !== undefined ? serverOverride : autoSelect ? null : selectedServer;
       try {
         if (!target) {
-          await VPNConnectBest(countryFilter, engine, false, dnsProtect);
+          await VPNConnectBest(countryFilter, engine, engine === 'openvpn' && killSwitch, dnsProtect);
         } else {
-          await VPNConnectToServer(target.hostName, engine, false, dnsProtect);
+          await VPNConnectToServer(target.hostName, engine, engine === 'openvpn' && killSwitch, dnsProtect);
         }
       } catch (err: unknown) {
         setPendingAction(null);
@@ -308,8 +325,42 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
         throw err;
       }
     },
-    [isTransitioning, autoSelect, selectedServer, countryFilter, engine, dnsProtect],
+    [isTransitioning, autoSelect, selectedServer, countryFilter, engine, killSwitch, dnsProtect],
   );
+
+  useEffect(() => {
+    let active = true;
+    void GetOpenVPNGuard()
+      .then((enabled) => {
+        if (active) {
+          setGuard(enabled);
+          setGuardReady(true);
+        }
+      })
+      .catch(() => {
+        if (active) setVpnError('Unable to read VPN protection settings. Restart Veilora.');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const startupChecked = useRef(false);
+  useEffect(() => {
+    if (!guardReady || startupChecked.current) return;
+    startupChecked.current = true;
+    if (localStorage.getItem('veilora_vpn_autoconnect') !== 'openvpn') return;
+    void VPNGetStatus()
+      .then(async (info) => {
+        if (info?.status?.state !== 'disconnected' || info.killSwitchOn) return;
+        setPendingAction('connecting');
+        await VPNConnectBest('', 'openvpn', killSwitch, dnsProtect);
+      })
+      .catch((error: unknown) => {
+        setPendingAction(null);
+        setVpnError(error instanceof Error ? error.message : String(error));
+      });
+  }, [guardReady, killSwitch, dnsProtect]);
 
   const disconnectVPN = useCallback(async () => {
     if (pendingAction === 'disconnecting' || rawVpnState === 'disconnecting') return;
@@ -368,6 +419,8 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       setSelectedServer,
       autoSelect,
       setAutoSelect,
+      killSwitch,
+      setKillSwitch,
       dnsProtect,
       setDnsProtect,
       favorites,
@@ -398,6 +451,8 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       selectedServer,
       setSelectedServer,
       autoSelect,
+      killSwitch,
+      setKillSwitch,
       dnsProtect,
       favorites,
       toggleFavorite,
@@ -440,6 +495,8 @@ export function useVPNState() {
       setSelectedServer: () => {},
       autoSelect: true,
       setAutoSelect: () => {},
+      killSwitch: false,
+      setKillSwitch: () => {},
       dnsProtect: true,
       setDnsProtect: () => {},
       favorites: [] as string[],

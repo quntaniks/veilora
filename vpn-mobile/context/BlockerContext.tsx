@@ -1,3 +1,4 @@
+import { waitForState } from "@/services/tunnelTransition";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as IntentLauncher from "expo-intent-launcher";
 import React, {
@@ -6,12 +7,13 @@ import React, {
   useContext,
   useEffect,
   useState,
+  useRef,
 } from "react";
 import { Alert, Linking, Platform } from "react-native";
 
 import {
   addCustomRule,
-  getCustomRules,
+  resetEngineStats,
   getCustomRulesDetailed,
   getEngineStats,
   getRecentBlocked as getNativeRecentBlocked,
@@ -51,7 +53,6 @@ export interface BlockedEntry {
 interface BlockerStats {
   adsBlocked: number;
   trackersBlocked: number;
-  bandwidthSavedKb: number;
   totalRequests: number;
 }
 
@@ -69,7 +70,6 @@ interface BlockerContextValue {
   activeRulesCount: number;
   resetStats: () => void;
   openDnsSettings: () => Promise<void>;
-  testProtection: () => Promise<boolean>;
   dnsHost: string;
 }
 
@@ -82,9 +82,7 @@ const INITIAL_CATEGORIES: BlockCategory[] = [
 ];
 
 const STORAGE_KEYS = {
-  enabled: "@blocker/enabled",
   categories: "@blocker/categories",
-  stats: "@blocker/stats",
 };
 
 const DNS_HOST = "dns.adguard-dns.com";
@@ -92,36 +90,30 @@ const DNS_HOST = "dns.adguard-dns.com";
 const BlockerContext = createContext<BlockerContextValue | null>(null);
 
 export function BlockerProvider({ children }: { children: React.ReactNode }) {
-  const [enabled, setEnabled] = useState(true);
+  const [enabled, setEnabled] = useState(false);
   const [categories, setCategories] = useState<BlockCategory[]>(INITIAL_CATEGORIES);
   const [stats, setStats] = useState<BlockerStats>({
     adsBlocked: 0,
     trackersBlocked: 0,
-    bandwidthSavedKb: 0,
     totalRequests: 0,
   });
   const [recentBlocked, setRecentBlocked] = useState<BlockedEntry[]>([]);
   const [customRules, setCustomRules] = useState<CustomRuleItem[]>([]);
-  const [activeRulesCount, setActiveRulesCount] = useState<number>(337);
+  const [activeRulesCount, setActiveRulesCount] = useState<number>(0);
 
   // Sync with native state
   const applyNativeState = useCallback((nativeState: NativeVpnState) => {
     if (typeof nativeState.isBlockerActive === "boolean") {
       setEnabled(nativeState.isBlockerActive);
     }
-    if (typeof nativeState.activeRulesCount === "number" && nativeState.activeRulesCount > 0) {
+    if (nativeState.isBlockerActive && typeof nativeState.activeRulesCount === "number") {
       setActiveRulesCount(nativeState.activeRulesCount);
     }
-    if (typeof nativeState.adsBlockedCount === "number" || typeof nativeState.trackersBlockedCount === "number") {
-      const ads = nativeState.adsBlockedCount ?? stats.adsBlocked;
-      const trackers = nativeState.trackersBlockedCount ?? stats.trackersBlocked;
-      const total = (nativeState.queriesTotalCount ?? stats.totalRequests);
-      setStats((prev) => ({
-        ...prev,
-        adsBlocked: ads,
-        trackersBlocked: trackers,
-        totalRequests: Math.max(prev.totalRequests, total),
-        bandwidthSavedKb: (ads + trackers) * 35,
+    if (nativeState.isBlockerActive) {
+      setStats(prev => ({
+        adsBlocked: nativeState.adsBlockedCount ?? prev.adsBlocked,
+        trackersBlocked: nativeState.trackersBlockedCount ?? prev.trackersBlocked,
+        totalRequests: nativeState.queriesTotalCount ?? prev.totalRequests,
       }));
 
       // Update category counts
@@ -156,22 +148,19 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
         ];
       });
     }
-  }, [stats.adsBlocked, stats.trackersBlocked, stats.totalRequests]);
+  }, []);
 
   useEffect(() => {
     (async () => {
       try {
-        const [savedEnabled, savedCategories, savedStats, nativeState, rulesDetailed, engineStats, recent] =
+        const [savedCategories, nativeState, rulesDetailed, engineStats, recent] =
           await Promise.all([
-            AsyncStorage.getItem(STORAGE_KEYS.enabled),
             AsyncStorage.getItem(STORAGE_KEYS.categories),
-            AsyncStorage.getItem(STORAGE_KEYS.stats),
             getVpnState(),
             getCustomRulesDetailed(),
             getEngineStats(),
             getNativeRecentBlocked(50),
           ]);
-        if (savedEnabled !== null) setEnabled(savedEnabled === "true");
         if (savedCategories) {
           const parsed = JSON.parse(savedCategories) as BlockCategory[];
           setCategories(parsed);
@@ -180,14 +169,12 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
         } else {
           setFilterCategories(["ads", "trackers", "malware", "custom"]).catch(() => {});
         }
-        if (savedStats) setStats(JSON.parse(savedStats));
         if (rulesDetailed && rulesDetailed.length > 0) setCustomRules(rulesDetailed);
         if (engineStats) {
           setActiveRulesCount(engineStats.activeRuleCount);
           setStats((prev) => ({
             adsBlocked: Math.max(prev.adsBlocked, engineStats.adsBlocked),
             trackersBlocked: Math.max(prev.trackersBlocked, engineStats.trackersBlocked),
-            bandwidthSavedKb: Math.max(prev.bandwidthSavedKb, engineStats.bandwidthSavedKb),
             totalRequests: Math.max(prev.totalRequests, engineStats.totalQueries),
           }));
         }
@@ -209,39 +196,49 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
     return unsub;
   }, [applyNativeState]);
 
+  const changing = useRef(false);
   const toggle = useCallback(async () => {
-    const next = !enabled;
-    setEnabled(next);
-    AsyncStorage.setItem(STORAGE_KEYS.enabled, String(next)).catch(() => {});
-
-    if (isNativeVpnSupported) {
-      try {
-        if (next) {
-          const granted = await prepareVpn();
-          if (granted) {
-            await startBlocker();
-          } else {
-            setEnabled(false);
-            Alert.alert("Permission Required", "Please allow VPN permission to enable automated ad blocking.");
-          }
-        } else {
-          await stopBlocker();
-        }
-      } catch (err) {
-        console.warn("Failed to toggle native blocker:", err);
+    if (changing.current) return;
+    changing.current = true;
+    try {
+      const state = await getVpnState();
+      if (!isNativeVpnSupported || !state) throw new Error("DNS blocking requires the Android app.");
+      const next = !state.isBlockerActive;
+      if (next && state.status !== "disconnected") {
+        const proceed = await new Promise<boolean>(resolve => Alert.alert(
+          "Disconnect VPN?", "Standalone DNS blocking replaces your VPN. Traffic will no longer use the VPN tunnel.",
+          [{ text: "Cancel", onPress: () => resolve(false) }, { text: "Disconnect and enable", onPress: () => resolve(true) }],
+          { cancelable: false },
+        ));
+        if (!proceed) return;
       }
+      if (next) {
+        if (!(await prepareVpn())) throw new Error("VPN permission was denied.");
+        await startBlocker();
+      } else {
+        await stopBlocker();
+      }
+      applyNativeState(await waitForState(getVpnState, current => current.isBlockerActive === next));
+    } catch (err) {
+      const latest = await getVpnState().catch(() => null);
+      if (latest) applyNativeState(latest);
+      else setEnabled(false);
+      Alert.alert("Shield could not change", err instanceof Error ? err.message : "Check Android VPN settings.");
+    } finally {
+      changing.current = false;
     }
-  }, [enabled]);
+  }, [applyNativeState]);
 
   const toggleCategory = useCallback(async (id: string) => {
-    setCategories((prev) => {
-      const next = prev.map((c) => (c.id === id ? { ...c, enabled: !c.enabled } : c));
-      AsyncStorage.setItem(STORAGE_KEYS.categories, JSON.stringify(next)).catch(() => {});
-      const activeIds = next.filter((c) => c.enabled).map((c) => c.id);
-      setFilterCategories(activeIds).catch(() => {});
-      return next;
-    });
-  }, []);
+    const next = categories.map(c => c.id === id ? { ...c, enabled: !c.enabled } : c);
+    try {
+      await setFilterCategories(next.filter(c => c.enabled).map(c => c.id));
+      setCategories(next);
+      await AsyncStorage.setItem(STORAGE_KEYS.categories, JSON.stringify(next));
+    } catch {
+      Alert.alert("Filter settings", "Could not apply or save the filter change. Please retry.");
+    }
+  }, [categories]);
 
   const addRule = useCallback(async (ruleText: string): Promise<boolean> => {
     const clean = ruleText.trim();
@@ -282,12 +279,14 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resetStats = useCallback(async () => {
-    const fresh = { adsBlocked: 0, trackersBlocked: 0, bandwidthSavedKb: 0, totalRequests: 0 };
-    setStats(fresh);
-    setRecentBlocked([]);
     try {
-      await AsyncStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(fresh));
-    } catch {}
+      await resetEngineStats();
+      setStats({ adsBlocked: 0, trackersBlocked: 0, totalRequests: 0 });
+      setRecentBlocked([]);
+      setCategories(prev => prev.map(c => ({ ...c, count: 0 })));
+    } catch {
+      Alert.alert("Statistics", "Unable to reset DNS counters.");
+    }
   }, []);
 
   const openDnsSettings = useCallback(async () => {
@@ -299,41 +298,6 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
       }
     } else {
       Linking.openSettings();
-    }
-  }, []);
-
-  // Real network probe to verify whether ad/tracker DNS sinking is active
-  const testProtection = useCallback(async (): Promise<boolean> => {
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3000);
-      await fetch("https://pagead2.googlesyndication.com/favicon.ico", {
-        signal: controller.signal,
-        mode: "no-cors",
-      });
-      clearTimeout(timeoutId);
-      return false;
-    } catch {
-      setStats((prev) => {
-        const next = {
-          ...prev,
-          adsBlocked: prev.adsBlocked + 1,
-          totalRequests: prev.totalRequests + 1,
-          bandwidthSavedKb: prev.bandwidthSavedKb + 35,
-        };
-        AsyncStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(next)).catch(() => {});
-        return next;
-      });
-      setRecentBlocked((prev) => [
-        {
-          id: Date.now().toString(),
-          domain: "pagead2.googlesyndication.com",
-          category: "ads",
-          timestamp: Date.now(),
-        },
-        ...prev.slice(0, 19),
-      ]);
-      return true;
     }
   }, []);
 
@@ -353,7 +317,6 @@ export function BlockerProvider({ children }: { children: React.ReactNode }) {
         activeRulesCount,
         resetStats,
         openDnsSettings,
-        testProtection,
         dnsHost: DNS_HOST,
       }}
     >

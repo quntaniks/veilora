@@ -14,9 +14,9 @@ import (
 
 const (
 	defaultPrimaryAPIURL = "https://www.vpngate.net/api/iphone/"
-	defaultMirrorAPIURL  = "http://v-dot-pn-ams2.opengw.net:34637/api/iphone/"
-	cacheExpiry          = 10 * time.Minute
-	requestTimeout       = 20 * time.Second
+
+	cacheExpiry    = 10 * time.Minute
+	requestTimeout = 20 * time.Second
 )
 
 // Client fetches and caches the VPNGate server list.
@@ -28,11 +28,16 @@ type Client struct {
 	endpoints  []string
 }
 
-// NewClient creates a new VPNGate API client with default primary and mirror endpoints.
+// NewClient creates a new VPNGate API client using the official HTTPS directory.
 func NewClient() *Client {
 	return &Client{
-		httpClient: &http.Client{Timeout: requestTimeout},
-		endpoints:  []string{defaultPrimaryAPIURL, defaultMirrorAPIURL},
+		httpClient: &http.Client{Timeout: requestTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.URL.Scheme != "https" || len(via) >= 10 {
+				return fmt.Errorf("unsafe VPN directory redirect")
+			}
+			return nil
+		}},
+		endpoints: []string{defaultPrimaryAPIURL},
 	}
 }
 
@@ -144,7 +149,7 @@ func (c *Client) fetchLocked() ([]Server, error) {
 	copy(endpoints, c.endpoints)
 
 	if len(endpoints) == 0 {
-		endpoints = []string{defaultPrimaryAPIURL, defaultMirrorAPIURL}
+		endpoints = []string{defaultPrimaryAPIURL}
 	}
 
 	var lastErr error
@@ -169,6 +174,9 @@ func (c *Client) fetchLocked() ([]Server, error) {
 }
 
 func (c *Client) fetchFromURL(url string) ([]Server, error) {
+	if !strings.HasPrefix(url, "https://") {
+		return nil, fmt.Errorf("VPN directory requires HTTPS")
+	}
 	resp, err := c.httpClient.Get(url)
 	if err != nil {
 		return nil, fmt.Errorf("request: %w", err)

@@ -239,10 +239,10 @@ export const MorphHero: React.FC = () => {
             </Button>
             <Button
               size="lg"
-              href="https://github.com/quntaniks/veilora/releases/latest/download/Veilora-android.apk"
+              href="https://github.com/quntaniks/veilora/releases?q=android-v"
               icon={<AndroidLogo style={{ width: '18px', height: '18px' }} />}
             >
-              Download Android APK
+              Android releases
             </Button>
           </div>
           <span

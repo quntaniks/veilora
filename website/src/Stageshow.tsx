@@ -11,7 +11,7 @@ import {
   ArrowRight,
   Server
 } from 'lucide-react';
-import { SoftEtherLogo, OpenVPNLogo, EasyListLogo, AdGuardLogo } from './BrandLogos';
+
 
 interface RequestItem {
   id: string;
@@ -222,7 +222,7 @@ export const Stageshow: React.FC = () => {
             <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '14px', borderRadius: '12px', backgroundColor: '#f0f9ff', border: '1px solid #7dd3fc' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <SoftEtherLogo className="brand-icon" />
+                  <Server className="brand-icon" />
                   <div>
                     <h5 style={{ fontSize: '13px', fontWeight: 600, color: '#1d1b20' }}>SoftEther Layer-2 Tunnel Active</h5>
                     <p style={{ fontSize: '11px', color: '#7d7d7d' }}>Ethernet-over-HTTPS protocol prioritizes maximum throughput</p>
@@ -351,10 +351,10 @@ export const Stageshow: React.FC = () => {
                 Active blocklist feeds compiled into in-memory Radix tree:
               </p>
               {[
-                { name: 'EasyList Standard', rules: '142,390 rules', tag: 'Ads & Banners', logo: <EasyListLogo className="brand-icon-sm" /> },
-                { name: 'EasyPrivacy Telemetry', rules: '98,410 rules', tag: 'Behavioral Trackers', logo: <EasyListLogo className="brand-icon-sm" /> },
+                { name: 'EasyList Standard', rules: '142,390 rules', tag: 'Ads & Banners', logo: <Filter className="brand-icon-sm" /> },
+                { name: 'EasyPrivacy Telemetry', rules: '98,410 rules', tag: 'Behavioral Trackers', logo: <Filter className="brand-icon-sm" /> },
                 { name: 'Peter Lowe Malware', rules: '4,100 rules', tag: 'Phishing & Bots', logo: <Shield size={18} color="#117bc8" /> },
-                { name: 'AdGuard Mobile & Tracking', rules: '107,510 rules', tag: 'Cross-Site Analytics', logo: <AdGuardLogo className="brand-icon-sm" /> },
+                { name: 'AdGuard Mobile & Tracking', rules: '107,510 rules', tag: 'Cross-Site Analytics', logo: <Shield className="brand-icon-sm" /> },
               ].map((fl, idx) => (
                 <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '12px 16px', borderRadius: '10px', backgroundColor: '#f9f9f9', border: '1px solid #ebebeb' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

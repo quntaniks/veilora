@@ -41,7 +41,6 @@ export interface NativeEngineStats {
   socialBlocked: number;
   adultBlocked: number;
   customBlocked: number;
-  bandwidthSavedKb: number;
   activeRuleCount: number;
 }
 
@@ -76,6 +75,7 @@ interface VeiloraVpnNativeModule {
   removeCustomRule(rule: string): Promise<boolean>;
   getCustomRules(): Promise<string[]>;
   getCustomRulesDetailed(): Promise<{ text: string; enabled: boolean }[]>;
+  resetEngineStats(): Promise<void>;
   getEngineStats(): Promise<NativeEngineStats>;
   getRecentBlocked(limit?: number): Promise<NativeBlockedItem[]>;
   measurePings(targets: PingTarget[], timeoutMs?: number): Promise<Record<string, number>>;
@@ -170,6 +170,11 @@ export async function getCustomRules(): Promise<string[]> {
 export async function getCustomRulesDetailed(): Promise<{ text: string; enabled: boolean }[]> {
   if (!NativeModule) return [];
   return NativeModule.getCustomRulesDetailed();
+}
+
+export async function resetEngineStats(): Promise<void> {
+  if (!NativeModule) throw new Error("Android DNS engine unavailable.");
+  await NativeModule.resetEngineStats();
 }
 
 export async function getEngineStats(): Promise<NativeEngineStats | null> {

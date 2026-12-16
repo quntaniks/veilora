@@ -22,6 +22,19 @@ permissions:
   contents: read
 
 jobs:
+  race:
+    name: Go race tests for VPN, configuration and updates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go test -race ./internal/vpn ./internal/vpngate ./internal/config ./internal/selfupdate
+
   test:
     name: Windows unit tests and embedded frontend
     runs-on: windows-latest

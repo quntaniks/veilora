@@ -12,6 +12,7 @@ export interface UpdateCheckResult {
   currentVersion: string;
   latestVersion: string;
   updateAvailable: boolean;
+  noRelease?: boolean;
   downloadUrl: string;
   notes: string;
 }
@@ -68,7 +69,7 @@ async function fetchUpdate(notify: boolean): Promise<UpdateCheckResult | null> {
     const release = selectAndroidRelease(data);
     if (!release) {
       await AsyncStorage.setItem(LAST_CHECK_KEY, String(Date.now())).catch(() => {});
-      return null;
+      return { currentVersion, latestVersion: "", downloadUrl: "", notes: "", updateAvailable: false, noRelease: true };
     }
     const updateAvailable = release.code > buildCode;
     if (updateAvailable && notify) {

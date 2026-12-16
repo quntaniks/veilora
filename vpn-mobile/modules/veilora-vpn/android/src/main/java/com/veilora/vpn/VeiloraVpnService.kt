@@ -177,14 +177,14 @@ class VeiloraVpnService : VpnService() {
         service = this,
         tunPfd = pfd,
         upstreamDnsIps = listOf("1.1.1.1", "8.8.8.8", "1.0.0.1", "8.8.4.4", "94.140.14.14"),
-        onBlockStats = { adsBlocked, queriesTotal, lastBlocked, lastCat ->
+        onBlockStats = { lastBlocked, lastCat ->
           val stats = ZenFilterEngine.instance.getStats()
           VpnStateStore.update { prev ->
             prev.copy(
               adsBlockedCount = stats.adsBlocked,
               trackersBlockedCount = stats.trackersBlocked,
               malwareBlockedCount = stats.malwareBlocked,
-              queriesTotalCount = queriesTotal,
+              queriesTotalCount = stats.totalQueries,
               lastBlockedDomain = lastBlocked,
               lastBlockedCategory = lastCat,
               activeRulesCount = stats.activeRuleCount,

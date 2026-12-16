@@ -106,6 +106,7 @@ type Config struct {
 		PACPort      int           `json:"pacPort"`
 		Routing      RoutingConfig `json:"routing"`
 	} `json:"proxy"`
+	OpenVPNGuard bool             `json:"openVPNGuard"`
 	UpdatePolicy UpdatePolicyType `json:"updatePolicy"`
 
 	Locale string `json:"locale"`
@@ -444,6 +445,24 @@ func (c *Config) SetAssetPort(port int) error {
 
 func (c *Config) GetVersion() string {
 	return Version
+}
+
+func (c *Config) GetOpenVPNGuard() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.OpenVPNGuard
+}
+
+func (c *Config) SetOpenVPNGuard(enabled bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	old := c.OpenVPNGuard
+	c.OpenVPNGuard = enabled
+	if err := c.saveLocked(); err != nil {
+		c.OpenVPNGuard = old
+		return err
+	}
+	return nil
 }
 
 func (c *Config) GetUpdatePolicy() UpdatePolicyType {

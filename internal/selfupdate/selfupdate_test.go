@@ -243,3 +243,16 @@ func TestScheduledWindowsUpdates(t *testing.T) {
 		t.Fatalf("rolling build did not select latest: %+v", st)
 	}
 }
+
+func TestStableWindowsDoesNotSwitchChannels(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_ = json.NewEncoder(w).Encode([]githubRelease{{TagName: "latest", Name: "Veilora rolling build 115"}})
+	}))
+	defer server.Close()
+	su := &SelfUpdater{cacheDir: t.TempDir(), version: "v1.0.0", goos: "windows", goarch: "amd64",
+		config: &config.Config{UpdatePolicy: config.UpdatePolicyAutomatic}, eventsEmitter: &stubEmitter{},
+		releasesAPIURL: server.URL, httpClient: server.Client()}
+	if st := su.CheckForUpdates(true); st.State != UpdateStateError || st.ErrorKind != "rollingOnly" || st.DownloadedPath != "" {
+		t.Fatalf("unexpected stable update result: %+v", st)
+	}
+}

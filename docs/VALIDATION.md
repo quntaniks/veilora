@@ -1,4 +1,9 @@
-# Veilora validation â€” 2026-11-21
+# Validation scope
+
+Android now has a native VPN service and a separate DNS filter. Test a signed upgrade with two consecutive builds. Verify switching between VPN and blocker, disconnection, DNS routing and firewall recovery in isolated devices before claiming protection. Local tests of rule construction do not establish leak prevention.
+
+## Historical validation from November 2026
+
 
 See the latest [headless fixes and validation](FIXES-2026-11-22.md) and the earlier [headless standalone audit](HEADLESS-AUDIT.md). The native UI checks below were performed earlier, before the headless-only constraint.
 
@@ -17,7 +22,6 @@ See the latest [headless fixes and validation](FIXES-2026-11-22.md) and the earl
 
 - Follow-up CI cleanup: Go lint v2.15.0 reports zero issues for `. ./internal/...`. Earlier formatting/unused-parameter findings were fixed; subprocess/path false positives have narrow explanations, and npm dependency Go files are excluded from application checks. Frontend formatting and Linux-targeted npm lockfile validation also pass.
 - VPN connectivity, DNS leak protection, kill-switch enforcement, HTTPS filtering, and blocking against live sites have NOT been verified. The smoke test did not enable the system proxy, install the root CA, or connect to a VPN server.
-- The mobile app simulates connections and blocked traffic. It has no native tunnel or traffic-filtering implementation; a persistent preview notice now explains this. Android/iOS native packages were not built.
 - Veilora icons now cover desktop, tray, installer, and mobile assets. Compact-window and full keyboard review remain incomplete.
 - CI signing and release publishing were not exercised.
 

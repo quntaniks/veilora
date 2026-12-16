@@ -32,7 +32,6 @@ data class EngineStatsSnapshot(
   val socialBlocked: Long,
   val adultBlocked: Long,
   val customBlocked: Long,
-  val bandwidthSavedKb: Long,
   val activeRuleCount: Int,
 ) {
   fun toMap(): Map<String, Any> = mapOf(
@@ -43,7 +42,6 @@ data class EngineStatsSnapshot(
     "socialBlocked" to socialBlocked,
     "adultBlocked" to adultBlocked,
     "customBlocked" to customBlocked,
-    "bandwidthSavedKb" to bandwidthSavedKb,
     "activeRuleCount" to activeRuleCount,
   )
 }

@@ -62,6 +62,10 @@ export function GetTargetTypeFilterLists(arg1) {
   return window['go']['config']['Config']['GetTargetTypeFilterLists'](arg1);
 }
 
+export function GetOpenVPNGuard() {
+  return window['go']['config']['Config']['GetOpenVPNGuard']();
+}
+
 export function GetUpdatePolicy() {
   return window['go']['config']['Config']['GetUpdatePolicy']();
 }
@@ -104,6 +108,10 @@ export function SetRouting(arg1) {
 
 export function SetRules(arg1) {
   return window['go']['config']['Config']['SetRules'](arg1);
+}
+
+export function SetOpenVPNGuard(arg1) {
+  return window['go']['config']['Config']['SetOpenVPNGuard'](arg1);
 }
 
 export function SetUpdatePolicy(arg1) {

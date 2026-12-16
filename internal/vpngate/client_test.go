@@ -23,19 +23,20 @@ func TestRelayDescriptionWithLiteralQuotes(t *testing.T) {
 
 func TestClientFallbackToMirror(t *testing.T) {
 	// Primary server fails
-	primaryServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	primaryServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "server down", http.StatusInternalServerError)
 	}))
 	defer primaryServer.Close()
 
 	// Mirror server succeeds
-	mirrorServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	mirrorServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain")
 		fmt.Fprint(w, sampleCSV)
 	}))
 	defer mirrorServer.Close()
 
 	client := NewClient()
+	client.httpClient.Transport = primaryServer.Client().Transport
 	client.SetEndpoints([]string{primaryServer.URL, mirrorServer.URL})
 
 	servers, err := client.GetServers("", false)
@@ -56,21 +57,39 @@ func TestClientFallbackToMirror(t *testing.T) {
 }
 
 func TestClientAllEndpointsFail(t *testing.T) {
-	server1 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server1 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "down 1", http.StatusBadGateway)
 	}))
 	defer server1.Close()
 
-	server2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	server2 := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "down 2", http.StatusServiceUnavailable)
 	}))
 	defer server2.Close()
 
 	client := NewClient()
+	client.httpClient.Transport = server1.Client().Transport
 	client.SetEndpoints([]string{server1.URL, server2.URL})
 
 	_, err := client.GetServers("", false)
 	if err == nil {
 		t.Fatal("expected error when all endpoints fail")
+	}
+}
+
+func TestRejectInsecureDirectory(t *testing.T) {
+	client := NewClient()
+	client.SetEndpoints([]string{"http://example.invalid"})
+	if _, err := client.GetServers("", false); err == nil || !strings.Contains(err.Error(), "requires HTTPS") {
+		t.Fatalf("insecure directory allowed: %v", err)
+	}
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://example.invalid", http.StatusFound)
+	}))
+	defer srv.Close()
+	client.httpClient.Transport = srv.Client().Transport
+	client.SetEndpoints([]string{srv.URL})
+	if _, err := client.GetServers("", false); err == nil || !strings.Contains(err.Error(), "unsafe VPN directory redirect") {
+		t.Fatalf("downgrade allowed: %v", err)
 	}
 }

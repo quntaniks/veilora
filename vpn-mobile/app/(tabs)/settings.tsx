@@ -56,10 +56,14 @@ export default function SettingsScreen() {
     const result = await checkForAppUpdate();
     setCheckingUpdate(false);
     if (!result) {
-      setUpdateStatusText("No published Android build found or update service unavailable");
+      setUpdateStatusText("Could not reach the update service. Try again later.");
       return;
     }
     setUpdateInfo(result);
+    if (result.noRelease) {
+      setUpdateStatusText("No production Android release is available yet.");
+      return;
+    }
     setUpdateStatusText(
       result.updateAvailable
         ? `Veilora v${result.latestVersion} is available`

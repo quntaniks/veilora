@@ -200,6 +200,8 @@ export function installDevWailsFixture(): void {
         GetFirstLaunch: async () => false,
         GetTheme: async () => 'dark',
         SetTheme: async () => {},
+        GetOpenVPNGuard: async () => false,
+        SetOpenVPNGuard: async () => {},
         GetLocale: async () => 'en-US',
         SetLocale: async () => {},
         GetPort: async () => 8899,

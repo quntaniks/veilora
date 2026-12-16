@@ -32,6 +32,8 @@ export function GetRules():Promise<Array<string>>;
 
 export function GetTargetTypeFilterLists(arg1:config.FilterListType):Promise<Array<config.FilterList>>;
 
+export function GetOpenVPNGuard():Promise<boolean>;
+
 export function GetUpdatePolicy():Promise<config.UpdatePolicyType>;
 
 export function GetVersion():Promise<string>;
@@ -53,6 +55,8 @@ export function SetPort(arg1:number):Promise<void>;
 export function SetRouting(arg1:config.RoutingConfig):Promise<void>;
 
 export function SetRules(arg1:Array<string>):Promise<void>;
+
+export function SetOpenVPNGuard(arg1:boolean):Promise<void>;
 
 export function SetUpdatePolicy(arg1:config.UpdatePolicyType):Promise<void>;
 

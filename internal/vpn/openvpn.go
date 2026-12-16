@@ -26,6 +26,8 @@ type OpenVPNEngine struct {
 	cancelDone     chan struct{}
 	processDone    chan struct{}
 	cleanupAdapter func() error
+	adapterID      string
+	remotePort     string
 }
 
 func NewOpenVPNEngine() *OpenVPNEngine {
@@ -127,6 +129,7 @@ func (e *OpenVPNEngine) Connect(ovpnConfigB64 []byte, statusCh chan<- Status) er
 	}
 	if runtime.GOOS == "windows" {
 		host, port, remoteErr := extractRemoteForDial(string(configData))
+		e.remotePort = port
 		if remoteErr == nil {
 			proto := "udp"
 			for _, line := range strings.Split(string(configData), "\n") {
@@ -196,6 +199,7 @@ func (e *OpenVPNEngine) Connect(ovpnConfigB64 []byte, statusCh chan<- Status) er
 			return err
 		}
 		e.cleanupAdapter = cleanup
+		e.adapterID = id
 		args = append(args, "--windows-driver", "tap-windows6", "--dev-node", id)
 	}
 	connected := false

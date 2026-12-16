@@ -10,7 +10,6 @@ import java.net.DatagramSocket
 import java.net.InetAddress
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * High-performance local DNS interceptor and sinkhole running on Android VpnService.
@@ -22,7 +21,7 @@ class LocalDnsVpnServer(
   private val service: VeiloraVpnService,
   private val tunPfd: ParcelFileDescriptor,
   private val upstreamDnsIps: List<String> = listOf("1.1.1.1", "8.8.8.8", "1.0.0.1", "8.8.4.4", "94.140.14.14"),
-  private val onBlockStats: (adsBlocked: Long, queriesTotal: Long, lastBlockedDomain: String?, lastCategory: String?) -> Unit,
+  private val onBlockStats: (lastBlockedDomain: String?, lastCategory: String?) -> Unit,
 ) {
   companion object {
     private const val TAG = "LocalDnsVpnServer"
@@ -32,8 +31,6 @@ class LocalDnsVpnServer(
 
   private val running = AtomicBoolean(false)
   private var workerThread: Thread? = null
-  private val adsBlockedCount = AtomicLong(0)
-  private val queriesTotalCount = AtomicLong(0)
   private val executor = Executors.newFixedThreadPool(8)
 
   fun start() {
@@ -69,10 +66,10 @@ class LocalDnsVpnServer(
             continue
           }
 
-          queriesTotalCount.incrementAndGet()
+
 
           if (query.isBlocked) {
-            val blockedTotal = adsBlockedCount.incrementAndGet()
+
             val response = DnsPacketFilter.createSinkholeResponse(packetBuffer, bytesRead)
             if (response != null) {
               synchronized(outStream) {
@@ -80,8 +77,9 @@ class LocalDnsVpnServer(
                 outStream.flush()
               }
             }
-            onBlockStats(blockedTotal, queriesTotalCount.get(), query.domain, query.category)
+            onBlockStats(query.domain, query.category)
           } else {
+            onBlockStats(null, null)
             // Forward DNS payload to upstream resolver asynchronously so TUN read loop never blocks
             val packetCopy = packetBuffer.copyOf(bytesRead)
             executor.execute {

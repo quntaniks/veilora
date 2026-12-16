@@ -25,6 +25,8 @@ import {
   subscribeVpnState,
 } from "@/modules/veilora-vpn";
 
+import { refreshSelection, waitForState } from "@/services/tunnelTransition";
+
 export type VPNStatus = NativeTunnelStatus;
 export type VPNProtocol = "auto" | "openvpn-udp" | "openvpn-tcp";
 
@@ -96,7 +98,7 @@ interface VPNContextValue {
   setServerSearchQuery: (query: string) => void;
   settings: VPNSettings;
   connect: (server?: VPNServer) => Promise<void>;
-  disconnect: () => Promise<void>;
+  disconnect: () => Promise<boolean>;
   switchServer: (server: VPNServer) => Promise<void>;
   exportProfile: () => Promise<void>;
   selectServer: (server: VPNServer) => void;
@@ -170,6 +172,7 @@ async function fetchDirectoryFile(url: string): Promise<string> {
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const response = await fetch(url, { signal: controller.signal });
+    if (response.url && !response.url.startsWith("https://")) throw new Error("Insecure directory redirect");
     if (!response.ok) throw new Error(`Directory returned HTTP ${response.status}`);
     return await response.text();
   } finally {
@@ -369,12 +372,15 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       if (!parsed.length) throw new Error("Provider returned no usable profiles");
       {
         setServers(parsed);
-        setSelectedServer((prev) => prev ?? parsed[0]);
+        const currentSelected = refreshSelection(selectedServerRef.current, parsed);
+        setSelectedServer(currentSelected);
+        if (currentSelected) {
+          void AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(currentSelected)).catch(() => {});
+        }
         // Phase 1: probe 1 top server per country + currently selected server
         const topPerCountry: VPNServer[] = [];
         const seenCountries = new Set<string>();
         const seenIds = new Set<string>();
-        const currentSelected = selectedServerRef.current;
         if (currentSelected && !currentSelected.custom) {
           topPerCountry.push(currentSelected);
           seenIds.add(currentSelected.id);
@@ -409,9 +415,11 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     }
   }, [probeTargets]);
 
+  const switching = useRef(false);
   const connect = useCallback(
     async (server?: VPNServer) => {
-      const target = server ?? selectedServer ?? servers[0];
+      const requested = server ?? selectedServer ?? servers[0];
+      const target = requested?.custom ? requested : servers.find(s => s.id === requested?.id) ?? requested;
       if (!target) {
         setConnectionError("Select a server first.");
         setRecoveryAction(null);
@@ -436,6 +444,14 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       }
 
       try {
+        if ((await getVpnState())?.isBlockerActive) {
+          const proceed = await new Promise<boolean>(resolve => Alert.alert(
+            "Switch to VPN?", "Connecting will stop the standalone DNS blocker.",
+            [{ text: "Cancel", onPress: () => resolve(false) }, { text: "Connect", onPress: () => resolve(true) }],
+            { cancelable: false },
+          ));
+          if (!proceed) return;
+        }
         const granted = await prepareVpn();
         if (!granted) {
           setStatus("disconnected");
@@ -474,30 +490,36 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   );
 
   const disconnect = useCallback(async () => {
-    setStatus("disconnected");
-    setStage("idle");
-    setActiveServer(null);
     setConnectionError(null);
     setRecoveryAction(null);
     try {
       await disconnectVpn();
+      const stopped = await waitForState(getVpnState, state => state.status === "disconnected");
+      applyNativeState(stopped);
+      return true;
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to disconnect VPN.";
-      setConnectionError(message);
+      setConnectionError(err instanceof Error ? err.message : "Failed to disconnect VPN.");
+      return false;
     }
-  }, []);
+  }, [applyNativeState]);
 
   const switchServer = useCallback(
     async (newServer: VPNServer) => {
-      setSelectedServer(newServer);
-      await AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(newServer));
-      if (status === "connected" || status === "connecting") {
-        await disconnect();
-        await new Promise((r) => setTimeout(r, 400));
+      if (switching.current) return;
+      switching.current = true;
+      try {
+        const state = await getVpnState();
+        if (!state) throw new Error("Android VPN state unavailable.");
+        if (state.status !== "disconnected" && !(await disconnect())) return;
+        await AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(newServer));
+        await connect(newServer);
+      } catch (err) {
+        setConnectionError(err instanceof Error ? err.message : "Unable to switch servers.");
+      } finally {
+        switching.current = false;
       }
-      await connect(newServer);
     },
-    [status, disconnect, connect]
+    [disconnect, connect]
   );
 
   const exportProfile = useCallback(async () => {

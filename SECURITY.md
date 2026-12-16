@@ -12,6 +12,6 @@ Include the affected commit, platform, reproduction steps, and likely impact. Th
 
 - HTTPS interception uses a local root CA; only enable it after reviewing the behavior and local certificate handling.
 - VPN servers are operated by third parties. The presence of a VPN connection does not establish that an operator is trustworthy.
-- The mobile app is a simulation, not a VPN or ad blocker.
-- Self-updates are disabled. Signing and release credentials must be configured for this fork independently.
+- Android uses a native OpenVPN tunnel or a standalone DNS filter. Switching modes replaces the previous VPN interface.
+- Windows verifies release checksums before installation. Configure release signing separately. Android production updates require the same signing key. The experimental Windows kill switch does not cover startup, explicit disconnect or application exit.
 - The inherited [architecture document](docs/internal/security-architecture.md) describes upstream design; it is not an audit or infrastructure guarantee for Veilora.

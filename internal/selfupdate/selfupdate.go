@@ -579,11 +579,14 @@ func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
 
 	expectedAsset, installKind := expectedAssetName(su.goos, su.goarch, su.isPortable)
 	_, rolling := rollingNumber(su.version)
-	var best, fallback *githubRelease
+	var best, fallback, rollingRelease *githubRelease
 	for i := range releases {
 		r := &releases[i]
 		if r.Draft || r.Prerelease {
 			continue
+		}
+		if r.TagName == "latest" {
+			rollingRelease = r
 		}
 		if rolling {
 			label := strings.TrimPrefix(r.Name, "Veilora ")
@@ -624,7 +627,10 @@ func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
 		best = fallback
 	}
 	if best == nil {
-		return nil, "", nil
+		if su.goos == "windows" && rollingRelease != nil {
+			return nil, "rollingOnly", errors.New("no stable Windows release is published. Choose a rolling build below to switch channels")
+		}
+		return nil, "unreachable", errors.New("no published stable release found")
 	}
 	var targetAsset *githubAsset
 	var checksumAsset *githubAsset

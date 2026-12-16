@@ -16,7 +16,7 @@ export function AutostartSwitch() {
   useEffect(() => {
     (async () => {
       const enabled = await IsEnabled();
-      setState({ ...state, enabled, loading: false });
+      setState({ enabled, loading: false });
     })();
   }, []);
 

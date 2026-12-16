@@ -37,6 +37,17 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      - name: Check production signing configuration
+        if: inputs.profile == 'production'
+        env:
+          HAS_STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' || secrets.ANDROID_KEYSTORE_PATH != '' }}
+          HAS_KEYS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          if [[ "$HAS_STORE" != true || "$HAS_KEYS" != true ]]; then
+            echo "::error::Configure the persistent Android signing key and passwords before requesting production."
+            exit 1
+          fi
+
       - uses: actions/checkout@v4
         with:
           fetch-depth: 1
@@ -76,7 +87,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Test Android release selection
-        run: node --test vpn-mobile/tests/androidRelease.test.mjs
+        run: node --test vpn-mobile/tests/*.test.mjs
 
       - name: Stamp production APK version code
         if: inputs.profile == 'production'
@@ -126,7 +137,15 @@ jobs:
           test -f "$ANDROID_KEYSTORE_PATH" || { echo "Configure ANDROID_KEYSTORE_BASE64 for production updates"; exit 1; }
           "$tools" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out signed.apk app.apk
-          "$tools" verify signed.apk
+          "$tools" verify --print-certs signed.apk > certificate.txt
+          if grep -qi 'CN=Android Debug' certificate.txt; then
+            echo "::error::Refusing to publish a debug-signed APK"
+            exit 1
+          fi
+          grep -Fxi 'Signer #1 certificate SHA-256 digest: 535ce696fbd305e76c0786166f17afefe9366f15ceafe573fcc08f8f5ea89a5c' certificate.txt || {
+            echo "::error::APK does not match the Veilora Android release certificate"
+            exit 1
+          }
           "$(dirname "$tools")/aapt" dump badging signed.apk > badging.txt
           grep -F "package: name='com.veilora.vpn' versionCode='$GITHUB_RUN_NUMBER'" badging.txt
           mv signed.apk app.apk
@@ -153,6 +172,9 @@ jobs:
         with:
           name: veilora-android-production
           path: vpn-mobile/build
+      - name: Hash verified APK
+        working-directory: vpn-mobile/build
+        run: sha256sum app.apk > SHA256SUMS.txt
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -160,7 +182,10 @@ jobs:
           make_latest: false
           name: Veilora VPN Android v${{ needs.build.outputs.version }} (build ${{ github.run_number }})
           draft: true
-          files: vpn-mobile/build/app.apk
+          fail_on_unmatched_files: true
+          files: |
+            vpn-mobile/build/app.apk
+            vpn-mobile/build/SHA256SUMS.txt
           body: |
             ## Veilora VPN Android APK
 

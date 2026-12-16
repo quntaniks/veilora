@@ -106,7 +106,9 @@ export function SettingsManager() {
           <div className="settings-row">
             <div className="settings-row__label">
               <span className="settings-row__title">Start at Login</span>
-              <span className="settings-row__desc">Automatically launch Veilora when you start Windows</span>
+              <span className="settings-row__desc">
+                Launch at sign-in. Windows will ask for administrator approval.
+              </span>
             </div>
             <div className="settings-row__control">
               <AutostartSwitch />
@@ -302,9 +304,9 @@ export function SettingsManager() {
               )}
 
               <div className="settings-about__downloads">
-                <BrowserLink href={OFFICIAL_X64_INSTALLER_URL}>Download for Windows x64</BrowserLink>
+                <BrowserLink href={OFFICIAL_X64_INSTALLER_URL}>Windows x64 (rolling)</BrowserLink>
                 <span aria-hidden="true">·</span>
-                <BrowserLink href={OFFICIAL_ARM64_INSTALLER_URL}>Download for Windows ARM64</BrowserLink>
+                <BrowserLink href={OFFICIAL_ARM64_INSTALLER_URL}>Windows ARM64 (rolling)</BrowserLink>
               </div>
             </div>
 
