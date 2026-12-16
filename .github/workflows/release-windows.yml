@@ -110,18 +110,12 @@ jobs:
             if (-not (Test-Path $softether)) { throw "Missing SoftEther runtime payload: $softether" }
           }
 
-      # Save the self-update Veilora.exe NOW before prod-noupdate overwrites it
       - name: Stage self-update binary
         shell: pwsh
         run: |
           New-Item -Path output -ItemType Directory -Force
           Copy-Item "build\bin\Veilora.exe" "output\Veilora-selfupdate.exe"
           Write-Host "Staged self-update binary"
-
-      # ── Build portable (no self-update) ──────────────────────────────────────
-      - name: Build portable (no self-update)
-        shell: bash
-        run: task build:prod-noupdate ARCH=${{ github.event.inputs.arch || 'amd64' }}
 
       - name: Verify source-built runtime on isolated Windows runner
         if: (github.event.inputs.arch || 'amd64') == 'amd64'
@@ -147,7 +141,7 @@ jobs:
             throw "Missing SoftEther source archive"
           }
 
-          # Portable zip — self-update build (staged before prod-noupdate ran)
+          # Portable zip — self-update build
           $portableDir = "output\portable"
           New-Item -Path $portableDir -ItemType Directory -Force | Out-Null
           Copy-Item "output\Veilora-selfupdate.exe" "$portableDir\Veilora.exe"
@@ -156,15 +150,6 @@ jobs:
           Compress-Archive -Path "$portableDir\*" -DestinationPath "output\Veilora_windows_${arch}.zip"
           Remove-Item "output\Veilora-selfupdate.exe"
           Remove-Item $portableDir -Recurse -Force
-
-          # Portable zip — no self-update build (current build\bin\Veilora.exe)
-          $portableNoUpdateDir = "output\portable_noupdate"
-          New-Item -Path $portableNoUpdateDir -ItemType Directory -Force | Out-Null
-          Copy-Item "build\bin\Veilora.exe" "$portableNoUpdateDir\Veilora.exe"
-          Copy-Item "COPYING.md" "$portableNoUpdateDir\COPYING.md"
-          Copy-Item "LICENSE" "$portableNoUpdateDir\LICENSE"
-          Compress-Archive -Path "$portableNoUpdateDir\*" -DestinationPath "output\Veilora_windows_${arch}_noselfupdate.zip"
-          Remove-Item $portableNoUpdateDir -Recurse -Force
 
           Write-Host "Output contents:"
           Get-ChildItem output | Format-Table Name, Length
@@ -176,7 +161,6 @@ jobs:
           $arch = "${{ github.event.inputs.arch || 'amd64' }}"
           $expected = @(
             "Veilora_windows_${arch}.zip",
-            "Veilora_windows_${arch}_noselfupdate.zip",
             "Veilora-${arch}-installer.exe",
             "Veilora-vpn-sources.zip"
           )
@@ -209,7 +193,6 @@ jobs:
             |------|-------------|
             | `Veilora-amd64-installer.exe` | NSIS installer with WebView2 bootstrapper |
             | `Veilora_windows_amd64.zip` | Portable executable (automatic updates disabled) |
-            | `Veilora_windows_amd64_noselfupdate.zip` | Portable executable (no self-update) |
 
             ### What's included
             - Ad-blocking proxy (Veilora core)

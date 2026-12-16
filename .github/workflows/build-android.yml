@@ -3,10 +3,10 @@ name: Build Android APK
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'assets/**'
+    paths:
+      - 'vpn-mobile/**'
+      - 'scripts/*android*'
+      - '.github/workflows/build-android.yml'
   pull_request:
     paths-ignore:
       - '**.md'
@@ -21,10 +21,10 @@ on:
         type: choice
         options: [preview, production]
 
-# Keep production release builds separate from push, PR, and preview builds.
+# Only trusted main pushes or explicit main dispatches may use signing secrets.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.profile == 'production' && 'production' || 'ci' }}
-  cancel-in-progress: ${{ inputs.profile != 'production' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production') && 'production' || 'ci' }}
+  cancel-in-progress: ${{ !(github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production')) }}
 
 permissions:
   contents: read
@@ -33,12 +33,12 @@ jobs:
   build:
     outputs:
       version: ${{ steps.version.outputs.version }}
-    name: Android APK (${{ github.event.inputs.profile || 'preview' }})
+    name: Android APK (${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production') && 'production' || 'preview' }})
     runs-on: ubuntu-latest
 
     steps:
       - name: Check production signing configuration
-        if: inputs.profile == 'production'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production')
         env:
           HAS_STORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' || secrets.ANDROID_KEYSTORE_PATH != '' }}
           HAS_KEYS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' && secrets.ANDROID_KEY_ALIAS != '' && secrets.ANDROID_KEY_PASSWORD != '' }}
@@ -73,7 +73,7 @@ jobs:
 
       - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: 'platform-tools build-tools;36.0.0'
 
       - name: Stage pinned OpenVPN Android runtime
         run: python scripts/prepare-android-vpn-runtime.py
@@ -90,7 +90,7 @@ jobs:
         run: node --test vpn-mobile/tests/*.test.mjs
 
       - name: Stamp production APK version code
-        if: inputs.profile == 'production'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production')
         id: version
         working-directory: vpn-mobile
         run: |
@@ -116,7 +116,7 @@ jobs:
           cp app/build/outputs/apk/release/app-release*.apk ../build/app.apk
 
       - name: Sign production APK with the persistent Android release key
-        if: inputs.profile == 'production'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production')
         working-directory: vpn-mobile/build
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -126,7 +126,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          tools="$ANDROID_HOME/build-tools/36.0.0/apksigner"
           test -x "$tools"
           if [[ -n "$ANDROID_KEYSTORE_BASE64" ]]; then
             umask 077
@@ -135,14 +135,20 @@ jobs:
             printf %s "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
           fi
           test -f "$ANDROID_KEYSTORE_PATH" || { echo "Configure ANDROID_KEYSTORE_BASE64 for production updates"; exit 1; }
+          expected=535ce696fbd305e76c0786166f17afefe9366f15ceafe573fcc08f8f5ea89a5c
+          keytool -exportcert -keystore "$ANDROID_KEYSTORE_PATH" -alias "$ANDROID_KEY_ALIAS" \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD > signing.der
+          test "$(sha256sum signing.der | cut -d' ' -f1)" = "$expected" || {
+            echo "::error::Configured Android key does not match the pinned release identity"
+            exit 1
+          }
           "$tools" sign --ks "$ANDROID_KEYSTORE_PATH" --ks-key-alias "$ANDROID_KEY_ALIAS" \
             --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD --out signed.apk app.apk
-          "$tools" verify --print-certs signed.apk > certificate.txt
-          if grep -qi 'CN=Android Debug' certificate.txt; then
-            echo "::error::Refusing to publish a debug-signed APK"
-            exit 1
-          fi
-          grep -Fxi 'Signer #1 certificate SHA-256 digest: 535ce696fbd305e76c0786166f17afefe9366f15ceafe573fcc08f8f5ea89a5c' certificate.txt || {
+          "$tools" verify --print-certs-pem signed.apk > certificate.txt
+          test "$(grep -c 'BEGIN CERTIFICATE' certificate.txt)" = 1
+          fingerprint=$(openssl x509 -in certificate.txt -outform DER | sha256sum | cut -d' ' -f1)
+          echo "Verified APK signing certificate SHA-256: $fingerprint"
+          test "$fingerprint" = "$expected" || {
             echo "::error::APK does not match the Veilora Android release certificate"
             exit 1
           }
@@ -156,13 +162,13 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: veilora-android-${{ github.event.inputs.profile || 'preview' }}
+          name: veilora-android-${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production') && 'production' || 'preview' }}
           path: vpn-mobile/build/app.apk
           retention-days: 30
 
   release:
-    name: Draft Android release
-    if: github.event_name == 'workflow_dispatch' && inputs.profile == 'production'
+    name: Publish signed Android release
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.profile == 'production')
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -176,12 +182,13 @@ jobs:
         working-directory: vpn-mobile/build
         run: sha256sum app.apk > SHA256SUMS.txt
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631
         with:
           tag_name: android-v${{ needs.build.outputs.version }}-${{ github.run_number }}
-          make_latest: false
+          target_commitish: ${{ github.sha }}
+          make_latest: 'false'
           name: Veilora VPN Android v${{ needs.build.outputs.version }} (build ${{ github.run_number }})
-          draft: true
+          draft: false
           fail_on_unmatched_files: true
           files: |
             vpn-mobile/build/app.apk
@@ -202,3 +209,19 @@ jobs:
             - Untrusted `.ovpn` profile sanitization before tunnel startup
             - Native tunnel state tracking, foreground service notification, and custom tunnel DNS
             - Optional `.ovpn` profile export
+
+
+      - name: Refresh rolling APK after versioned publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: vpn-mobile/build
+        run: |
+          set -euo pipefail
+          newest=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" --jq '.[] | select(.draft == false and .prerelease == false) | .tag_name' |
+            sed -nE 's/^android-v[0-9]+\.[0-9]+\.[0-9]+-([0-9]+)$/\1/p' | sort -n | tail -1)
+          [[ "$newest" == "$GITHUB_RUN_NUMBER" ]] || exit 0
+          cp app.apk Veilora-android.apk
+          gh release upload latest Veilora-android.apk --clobber
+          digest=$(gh api "repos/$GH_REPO/releases/tags/latest" --jq '.assets[] | select(.name=="Veilora-android.apk") | .digest')
+          test "$digest" = "sha256:$(cut -d' ' -f1 SHA256SUMS.txt)"

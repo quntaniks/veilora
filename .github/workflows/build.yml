@@ -72,24 +72,15 @@ jobs:
           cp LICENSE build/linux_pkg/LICENSE
           tar -czvf Veilora_linux_${{ matrix.arch }}.tar.gz -C build/linux_pkg .
           rm -rf build/linux_pkg
-
-          task build:prod-noupdate ARCH=${{ matrix.arch }}
-          mkdir -p build/linux_pkg_noupdate
-          cp build/bin/Veilora build/linux_pkg_noupdate/Veilora
-          cp COPYING.md build/linux_pkg_noupdate/COPYING.md
-          cp LICENSE build/linux_pkg_noupdate/LICENSE
-          tar -czvf Veilora_linux_${{ matrix.arch }}_noselfupdate.tar.gz -C build/linux_pkg_noupdate .
-          rm -rf build/linux_pkg_noupdate
       - name: Verify Linux package compliance
         run: |
-          python3 scripts/verify-packaging-compliance.py --artifacts-dir . --expect-artifacts "Veilora_linux_${{ matrix.arch }}.tar.gz" "Veilora_linux_${{ matrix.arch }}_noselfupdate.tar.gz"
+          python3 scripts/verify-packaging-compliance.py --artifacts-dir . --expect-artifacts "Veilora_linux_${{ matrix.arch }}.tar.gz"
       - name: Upload Linux artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: linux-${{ matrix.arch }}
           path: |
             Veilora_linux_${{ matrix.arch }}.tar.gz
-            Veilora_linux_${{ matrix.arch }}_noselfupdate.tar.gz
 
   # Signed macOS builds require this fork's Apple credentials.
   build-macos:
@@ -145,13 +136,6 @@ jobs:
           task build:prod ARCH=${{ matrix.arch }}
           tar -czvf Veilora_darwin_${{ matrix.arch }}.tar.gz -C build/bin Veilora.app
           mv build/bin/Veilora.dmg build/bin/Veilora-${{ matrix.arch }}.dmg
-
-          CERTIFICATE_NAME=$CERTIFICATE_NAME \
-          NOTARIZATION_APPLE_ID=$NOTARIZATION_APPLE_ID \
-          NOTARIZATION_TEAM_ID=$NOTARIZATION_TEAM_ID \
-          NOTARIZATION_PWD=$NOTARIZATION_PWD \
-          task build:prod-noupdate ARCH=${{ matrix.arch }}
-          tar -czvf Veilora_darwin_${{ matrix.arch }}_noselfupdate.tar.gz -C build/bin Veilora.app
       - name: Upload macOS artifacts
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -159,7 +143,6 @@ jobs:
           path: |
             Veilora_darwin_${{ matrix.arch }}.tar.gz
             build/bin/Veilora-${{ matrix.arch }}.dmg
-            Veilora_darwin_${{ matrix.arch }}_noselfupdate.tar.gz
 
   build-windows:
     name: Build Windows (${{ matrix.arch }})
@@ -241,9 +224,6 @@ jobs:
           Copy-Item .\build\bin\Veilora.exe .\ci-upload\unsigned\Veilora-selfupdate.exe
           Copy-Item .\build\bin\Veilora-${{ matrix.arch }}-installer.exe .\ci-upload\unsigned\Veilora-installer.exe
 
-          # build without self-update
-          task build:prod-noupdate ARCH=${{ matrix.arch }}
-          Copy-Item .\build\bin\Veilora.exe .\ci-upload\unsigned\Veilora-noselfupdate.exe
           Copy-Item .\build\bin\Veilora-vpn-sources.zip .\ci-upload\final\Veilora-vpn-sources-${{ matrix.arch }}.zip
           Copy-Item .\build\bin\Veilora-vpn-sources.zip .\ci-upload\final\Veilora-vpn-sources.zip -Force
           if (Test-Path -LiteralPath "internal/vpn/payload/windows-${{ matrix.arch }}.zip") {
@@ -270,7 +250,6 @@ jobs:
           name: windows-unsigned-${{ matrix.arch }}
           path: |
             ci-upload/unsigned/Veilora-selfupdate.exe
-            ci-upload/unsigned/Veilora-noselfupdate.exe
             ci-upload/unsigned/Veilora-installer.exe
       - name: Sign with SignPath
         if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ENABLED == 'true'
@@ -300,15 +279,6 @@ jobs:
           Copy-Item -Path LICENSE -Destination "$stage\LICENSE"
           Compress-Archive -Path "$stage\*" -DestinationPath .\ci-upload\final\Veilora_windows_${{ matrix.arch }}.zip
           Remove-Item -Path $stage -Recurse -Force
-
-          # Build the no-self-update archive with licenses
-          $stageNoUpdate = ".\ci-upload\stage_noselfupdate"
-          New-Item -Path $stageNoUpdate -ItemType Directory -Force | Out-Null
-          Copy-Item -Path .\ci-upload\unsigned\Veilora-noselfupdate.exe -Destination "$stageNoUpdate\Veilora.exe"
-          Copy-Item -Path COPYING.md -Destination "$stageNoUpdate\COPYING.md"
-          Copy-Item -Path LICENSE -Destination "$stageNoUpdate\LICENSE"
-          Compress-Archive -Path "$stageNoUpdate\*" -DestinationPath .\ci-upload\final\Veilora_windows_${{ matrix.arch }}_noselfupdate.zip
-          Remove-Item -Path $stageNoUpdate -Recurse -Force
       - name: Prepare final artifacts using signed artifacts
         if: startsWith(github.ref, 'refs/tags/v') && vars.SIGNPATH_ENABLED == 'true'
         run: |
@@ -322,22 +292,12 @@ jobs:
           Copy-Item -Path LICENSE -Destination "$stage\LICENSE"
           Compress-Archive -Path "$stage\*" -DestinationPath .\ci-upload\final\Veilora_windows_${{ matrix.arch }}.zip
           Remove-Item -Path $stage -Recurse -Force
-
-          # Build the no-self-update archive with licenses
-          $stageNoUpdate = ".\ci-upload\stage_signed_noselfupdate"
-          New-Item -Path $stageNoUpdate -ItemType Directory -Force | Out-Null
-          Copy-Item -Path .\ci-upload\signed\Veilora-noselfupdate.exe -Destination "$stageNoUpdate\Veilora.exe"
-          Copy-Item -Path COPYING.md -Destination "$stageNoUpdate\COPYING.md"
-          Copy-Item -Path LICENSE -Destination "$stageNoUpdate\LICENSE"
-          Compress-Archive -Path "$stageNoUpdate\*" -DestinationPath .\ci-upload\final\Veilora_windows_${{ matrix.arch }}_noselfupdate.zip
-          Remove-Item -Path $stageNoUpdate -Recurse -Force
       - name: Verify Windows release package compliance and source disclosure
         shell: pwsh
         run: |
           $arch = "${{ matrix.arch }}"
           $expected = @(
             "Veilora_windows_${arch}.zip",
-            "Veilora_windows_${arch}_noselfupdate.zip",
             "Veilora-${arch}-installer.exe",
             "Veilora-vpn-sources-${arch}.zip"
           )
@@ -353,7 +313,6 @@ jobs:
           if-no-files-found: error
           path: |
             ci-upload/final/Veilora_windows_${{ matrix.arch }}.zip
-            ci-upload/final/Veilora_windows_${{ matrix.arch }}_noselfupdate.zip
             ci-upload/final/Veilora-${{ matrix.arch }}-installer.exe
             ci-upload/final/Veilora-vpn-sources-${{ matrix.arch }}.zip
       - name: Upload SoftEther source archives (amd64)
