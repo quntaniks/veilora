@@ -8,5 +8,5 @@ import (
 )
 
 func startTunnelGuard(Engine, string) (io.Closer, error) {
-	return nil, errors.New("Windows OpenVPN is required")
+	return nil, errors.New("tunnel guard requires OpenVPN on Windows")
 }
