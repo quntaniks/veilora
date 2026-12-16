@@ -1,12 +1,23 @@
-export interface DownloadItem {
-  os: string;
-  arch: string;
-  format: string;
-  filename: string;
-  size: string;
-  sha256: string;
-  url: string;
-  recommended?: boolean;
+const base = 'https://github.com/quntaniks/veilora/releases/download/latest/';
+
+export const downloads = [
+  { os: 'Windows', label: 'Windows x64 · Installer', file: 'Veilora-amd64-installer.exe' },
+  { os: 'Windows', label: 'Windows ARM64 · Installer', file: 'Veilora-arm64-installer.exe' },
+  { os: 'Windows', label: 'Windows x64 · Portable ZIP', file: 'Veilora_windows_amd64.zip' },
+  { os: 'Windows', label: 'Windows ARM64 · Portable ZIP', file: 'Veilora_windows_arm64.zip' },
+  { os: 'Android', label: 'Android · Universal APK', file: 'Veilora-android.apk' },
+  { os: 'Linux', label: 'Linux x64 · tar.gz', file: 'Veilora_linux_amd64.tar.gz' },
+  { os: 'Linux', label: 'Linux ARM64 · tar.gz', file: 'Veilora_linux_arm64.tar.gz' },
+].map(item => ({ ...item, url: base + item.file }));
+
+export function preferredDownload(userAgent: string) {
+  // Android agents also contain Linux. Never infer Android from Linux alone.
+  const os = /Android/i.test(userAgent) ? 'Android'
+    : /Windows NT/i.test(userAgent) ? 'Windows'
+    : /Linux/i.test(userAgent) && !/CrOS/i.test(userAgent) ? 'Linux' : undefined;
+  const arm = /aarch64|arm64/i.test(userAgent);
+  return downloads.find(item => item.os === os &&
+    (os === 'Android' || item.label.includes(arm ? 'ARM64' : 'x64')));
 }
 
 export const SITE_CONFIG = {
@@ -16,72 +27,7 @@ export const SITE_CONFIG = {
   githubUrl: 'https://github.com/quntaniks/veilora',
   releaseUrl: 'https://github.com/quntaniks/veilora/releases/latest',
   license: 'MIT',
-  downloads: [
-    {
-      os: 'Windows',
-      arch: 'x64 (10/11)',
-      format: '.exe (Installer)',
-      filename: 'Veilora-amd64-installer.exe',
-      size: '64 MB',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases/download/latest/Veilora-amd64-installer.exe',
-      recommended: true,
-    },
-    {
-      os: 'Windows',
-      arch: 'x64 Portable',
-      format: '.zip',
-      filename: 'Veilora_windows_amd64.zip',
-      size: '64 MB',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases/download/latest/Veilora_windows_amd64.zip',
-    },
-    {
-      os: 'Windows',
-      arch: 'ARM64 (11)',
-      format: '.exe (Installer)',
-      filename: 'Veilora-arm64-installer.exe',
-      size: '60 MB',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases/download/latest/Veilora-arm64-installer.exe',
-    },
-    {
-      os: 'Windows',
-      arch: 'ARM64 Portable',
-      format: '.zip',
-      filename: 'Veilora_windows_arm64.zip',
-      size: '60 MB',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases/download/latest/Veilora_windows_arm64.zip',
-    },
-    {
-      os: 'Android',
-      arch: 'Universal (arm64 / x86_64)',
-      format: '.apk',
-      filename: 'app.apk',
-      size: 'See release',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases?q=android-v',
-    },
-    {
-      os: 'Linux',
-      arch: 'AMD64',
-      format: '.tar.gz',
-      filename: 'Veilora_linux_amd64.tar.gz',
-      size: '45 MB',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases/download/latest/Veilora_linux_amd64.tar.gz',
-    },
-    {
-      os: 'Linux',
-      arch: 'ARM64',
-      format: '.tar.gz',
-      filename: 'Veilora_linux_arm64.tar.gz',
-      size: '44 MB',
-      sha256: '',
-      url: 'https://github.com/quntaniks/veilora/releases/download/latest/Veilora_linux_arm64.tar.gz',
-    },
-  ] as DownloadItem[],
+  downloads,
   metrics: [
     { value: '352,410', label: 'Loaded Filter Rules', sub: 'Compiled into memory Radix tree' },
     { value: '< 0.4 ms', label: 'Local DNS Latency', sub: 'Sub-millisecond loopback resolver' },

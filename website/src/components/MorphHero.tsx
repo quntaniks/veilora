@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { TextMorph } from 'torph/react';
+import { downloads, preferredDownload } from '../config';
 import { Button } from './Button';
 import {
   WindowsLogo,
@@ -25,10 +26,6 @@ const PLATFORMS: MorphItem[] = [
   {
     label: 'Android',
     icon: <AndroidLogo style={{ width: '22px', height: '22px' }} />
-  },
-  {
-    label: 'macOS',
-    icon: <img src="./logos/apple.png" alt="Apple" style={{ width: '20px', height: '20px', objectFit: 'contain' }} />
   },
   {
     label: 'Linux',
@@ -133,6 +130,8 @@ const InlineChip: React.FC<InlineChipProps> = ({ item }) => {
 };
 
 export const MorphHero: React.FC = () => {
+  const [selected, setSelected] = useState(() => preferredDownload(navigator.userAgent));
+  const Logo = selected?.os === 'Windows' ? WindowsLogo : selected?.os === 'Android' ? AndroidLogo : LinuxLogo;
   const [platformIndex, setPlatformIndex] = useState(0);
   const [targetIndex, setTargetIndex] = useState(0);
   const [protocolIndex, setProtocolIndex] = useState(0);
@@ -213,8 +212,7 @@ export const MorphHero: React.FC = () => {
           Veilora is a lightweight, open-source privacy client that stops ads, telemetry, and trackers at the DNS layer, with built-in encrypted VPN tunneling.
         </p>
 
-        {/* Primary Download CTAs */}
-        <div
+        <div id="downloads"
           style={{
             display: 'flex',
             flexDirection: 'column',
@@ -230,20 +228,22 @@ export const MorphHero: React.FC = () => {
               gap: '12px',
             }}
           >
-            <Button
-              size="lg"
-              href="https://github.com/quntaniks/veilora/releases/latest"
-              icon={<WindowsLogo style={{ width: '18px', height: '18px' }} fill="#0078D4" />}
+            <select
+              aria-label="Operating system and package"
+              value={selected?.file ?? ''}
+              onChange={event => setSelected(downloads.find(item => item.file === event.target.value))}
+              style={{ background: '#f5f5f7', color: '#252528', border: '1px solid #d2d2d7',
+                borderRadius: 24, padding: '12px 16px', fontSize: 15, maxWidth: '100%' }}
             >
-              Download for Windows
-            </Button>
-            <Button
-              size="lg"
-              href="https://github.com/quntaniks/veilora/releases?q=android-v"
-              icon={<AndroidLogo style={{ width: '18px', height: '18px' }} />}
-            >
-              Android releases
-            </Button>
+              {!selected && <option value="" disabled>Choose your platform</option>}
+              {downloads.map(item => <option key={item.file} value={item.file}>{item.label}</option>)}
+            </select>
+            {selected && (
+              <Button size="lg" href={selected.url}
+                icon={<Logo style={{ width: 18, height: 18 }} />}>
+                {selected.os === 'Android' ? 'Download APK' : 'Download for ' + selected.os}
+              </Button>
+            )}
           </div>
           <span
             style={{

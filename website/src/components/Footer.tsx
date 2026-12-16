@@ -10,8 +10,7 @@ const PRODUCT_LINKS: FooterLink[] = [
   { label: 'DNS Ad-Shield', href: '#ad-blocker' },
   { label: 'Exit Nodes Map', href: '#exit-nodes' },
   { label: 'Multi-Protocol Tunnel', href: '#protocols' },
-  { label: 'Windows Client', href: 'https://github.com/quntaniks/veilora/releases/latest', isExternal: true },
-  { label: 'Android APK', href: 'https://github.com/quntaniks/veilora/releases?q=android-v', isExternal: true },
+  { label: 'Download Veilora', href: '#downloads' },
 ];
 
 const OPEN_SOURCE_LINKS: FooterLink[] = [

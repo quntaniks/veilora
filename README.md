@@ -17,9 +17,9 @@ Successful desktop builds on main refresh the rolling Windows and Linux assets. 
 | Windows | ARM64 portable | [Veilora_windows_arm64.zip](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_windows_arm64.zip) |
 | Linux | AMD64 | [Veilora_linux_amd64.tar.gz](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_linux_amd64.tar.gz) |
 | Linux | ARM64 | [Veilora_linux_arm64.tar.gz](https://github.com/quntaniks/veilora/releases/download/latest/Veilora_linux_arm64.tar.gz) |
-| Android | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | [Android production releases](https://github.com/quntaniks/veilora/releases?q=android-v) |
+| Android | Universal (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`) | [Download the signed APK](https://github.com/quntaniks/veilora/releases/download/latest/Veilora-android.apk) |
 
-Use Android releases tagged android-vX.Y.Z-N containing app.apk. An empty list means no production APK is available. The older debug-signed preview has a different signing identity. Back up profiles before migrating, since Android may require removing that preview first.
+The rolling Android download mirrors the signed `app.apk` from the newest `android-vX.Y.Z-N` release. That release includes its own SHA256SUMS.txt. The older debug-signed preview has a different signing identity. Back up profiles before migrating, since Android may require removing that preview first.
 
 ## Interface
 
@@ -132,4 +132,4 @@ Veilora is a fork maintained in [quntaniks/veilora](https://github.com/quntaniks
 
 The Windows rolling channel compares workflow build numbers. Stable installs use published semantic versions. Choosing the rolling installer switches channels. Automatic downloads verify SHA-256 and installation still requires confirmation. Windows signing depends on SignPath configuration.
 
-Android pushes produce preview artifacts only. Configure ANDROID_KEYSTORE_BASE64 with the persistent keystore, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as GitHub Actions secrets. Keep a secure backup of the original key. The production workflow checks the public certificate SHA-256 fingerprint against the pinned Veilora identity. Dispatch the Android workflow with the production profile, verify the displayed signing fingerprint and test the draft APK before publishing. Keep the tag and asset names unchanged. The updater compares the release build number against the installed version code.
+Changes to the mobile app, Android scripts or Android workflow on main automatically publish signed builds. Pull requests produce preview artifacts only. Configure ANDROID_KEYSTORE_BASE64 with the persistent keystore, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD as GitHub Actions secrets. Keep a secure backup of the original key. The production workflow checks the public certificate SHA-256 fingerprint against the pinned Veilora identity. To publish manually, dispatch the Android workflow on main with the production profile. Keep the tag and asset names unchanged. The updater compares the release build number against the installed version code.
