@@ -2,6 +2,7 @@
 import hashlib
 import importlib.util
 import json
+import re
 from pathlib import Path
 import struct
 import tempfile
@@ -15,6 +16,17 @@ spec.loader.exec_module(packaging)
 spec_comp = importlib.util.spec_from_file_location("verify_compliance", Path(__file__).with_name("verify-packaging-compliance.py"))
 compliance = importlib.util.module_from_spec(spec_comp)
 spec_comp.loader.exec_module(compliance)
+
+
+def path_contains(path, x, y):
+    # Count horizontal ray crossings across all rings, matching SVG even-odd fill.
+    crossings = 0
+    for ring in re.findall(r"M([^Z]+)Z", path):
+        points = [tuple(map(float, point.split(","))) for point in ring.split("L")]
+        for (ax, ay), (bx, by) in zip(points, points[1:] + points[:1]):
+            if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+                crossings += 1
+    return crossings % 2
 
 
 class PackagingTests(unittest.TestCase):
@@ -361,6 +373,30 @@ class PackagingTests(unittest.TestCase):
                 compliance.verify_source_bundle(source_zip, root)
 
 
+    def test_india_pin_and_northern_border(self):
+        import re
+
+        source = Path(__file__).resolve().parents[1] / "vpn-mobile/constants/worldSvg.ts"
+        content = source.read_text(encoding="utf-8")
+        pin = json.loads(re.search(r'"IN":\s*(\{[^}]+\})', content).group(1))
+        self.assertEqual(pin["name"], "India")
+        x, y = pin["x"], pin["y"]
+        svg = content.replace('\\"', '"')
+        self.assertNotIn('<g id="SiachenGlacier">', svg)
+        paths = dict(re.findall(r'<g id="(India|China|Pakistan)"><path id="[^"]+" d="([^"]+)"', svg))
+
+        self.assertTrue(path_contains(paths["India"], x, y))
+        for place, lon, lat, expected in [
+            ("Jammu", 74.86, 32.73, "India"), ("Srinagar", 74.8, 34.08, "India"),
+            ("Leh", 77.58, 34.16, "India"), ("Gilgit", 74.31, 35.92, "India"),
+            ("Muzaffarabad", 73.47, 34.37, "India"), ("Siachen", 77.15, 35.42, "India"),
+            ("Shaksgam", 76.45, 35.95, "India"), ("Aksai Chin", 79.4, 35.1, "India"),
+            ("Islamabad", 73.05, 33.69, "Pakistan"), ("Kashgar", 75.99, 39.47, "China"),
+        ]:
+            with self.subTest(place=place):
+                x, y = (lon + 180) * 1538.434 / 360, (90 - lat) * 700 / 180
+                self.assertEqual([k for k, path in paths.items() if path_contains(path, x, y)], [expected])
+
     def test_mobile_map_all_217_pins_resolve_to_svg_geometry(self):
         """Verifies that all 217 selectable pins in COUNTRY_PIN_COORDS resolve to SVG geometry."""
         root = Path(__file__).resolve().parent.parent
@@ -390,6 +426,17 @@ class PackagingTests(unittest.TestCase):
             0,
             f"All 217 pins must resolve to SVG geometry! Unresolved ({len(unresolved)}): {unresolved}",
         )
+
+        # A matching ID alone cannot detect pins left in a different projection.
+        paths = {}
+        for name, path in re.findall(r'<g id="([^"]+)"><path id="[^"]+" d="([^"]+)"', unescaped_svg):
+            paths.setdefault(name, []).append(path)
+        for code, x, y, name in pins:
+            with self.subTest(code=code):
+                self.assertTrue(
+                    any(path_contains(path, float(x), float(y)) for path in paths[name]),
+                    f"{code} pin ({x}, {y}) is outside {name}",
+                )
 
         # 4. Explicitly assert the five overseas regions and France exist
         for target in ("FrenchGuiana", "Guadeloupe", "Martinique", "Reunion", "Mayotte", "France"):

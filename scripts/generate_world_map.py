@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates clean public-domain world vector map SVG for Veilora mobile.
+"""Generate the shared Veilora SVG. Regeneration requires pip install shapely==2.2.0.
 
 Source Dataset:
 - Name: Natural Earth Vector (Admin 0 - Countries, 1:50m)
@@ -21,37 +21,43 @@ from pathlib import Path
 import re
 import urllib.request
 
+from shapely import maximum_inscribed_circle, snap, unary_union
+from shapely.geometry import MultiPolygon, Point, Polygon, mapping, shape
+
 ROOT = Path(__file__).resolve().parent.parent
 PINNED_COMMIT = "9380cca83db5f9aef52d5e762765100745f84b27"
 GEOJSON_URL = f"https://raw.githubusercontent.com/nvkelso/natural-earth-vector/{PINNED_COMMIT}/geojson/ne_50m_admin_0_countries.geojson"
 EXPECTED_SHA256 = "3e458fc036ad0a66411f2c1e6cac49c5d7bfb81cb1123bc513b22511a2b7fdeb"
 CACHE_PATH = ROOT / "scripts/.cache/ne_50m_admin_0_countries.geojson"
+AREAS_FILE = "ne_50m_admin_0_breakaway_disputed_areas.geojson"
+AREAS_URL = GEOJSON_URL.rsplit("/", 1)[0] + "/" + AREAS_FILE
+AREAS_SHA256 = "e91f0f9518b24355ceec6668f4df874d6f39db7d0bc9ec22d9b14429bfb6be01"
 OUTPUT_FILE = ROOT / "vpn-mobile/constants/worldSvg.ts"
 
 WIDTH = 1538.434
 HEIGHT = 700.0
 
 
-def fetch_and_verify_geojson() -> dict:
-    CACHE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if CACHE_PATH.is_file():
-        raw_bytes = CACHE_PATH.read_bytes()
+def fetch_and_verify_geojson(url: str, cache: Path, checksum: str) -> dict:
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    if cache.is_file():
+        raw_bytes = cache.read_bytes()
         actual_hash = hashlib.sha256(raw_bytes).hexdigest()
-        if actual_hash == EXPECTED_SHA256:
+        if actual_hash == checksum:
             print(f"Loaded cached Natural Earth GeoJSON (SHA-256 verified: {actual_hash[:16]}...)")
             return json.loads(raw_bytes.decode("utf-8"))
 
     print(f"Fetching Natural Earth GeoJSON from pinned commit {PINNED_COMMIT}...")
-    req = urllib.request.urlopen(GEOJSON_URL, timeout=30)
+    req = urllib.request.urlopen(url, timeout=30)
     raw_bytes = req.read()
     actual_hash = hashlib.sha256(raw_bytes).hexdigest()
-    if actual_hash != EXPECTED_SHA256:
+    if actual_hash != checksum:
         raise ValueError(
             f"Natural Earth GeoJSON checksum mismatch!\n"
-            f"Expected: {EXPECTED_SHA256}\n"
+            f"Expected: {checksum}\n"
             f"Actual:   {actual_hash}"
         )
-    CACHE_PATH.write_bytes(raw_bytes)
+    cache.write_bytes(raw_bytes)
     print(f"Downloaded and cached Natural Earth GeoJSON (SHA-256 verified: {actual_hash[:16]}...)")
     return json.loads(raw_bytes.decode("utf-8"))
 
@@ -87,10 +93,71 @@ def sanitize_name(name: str) -> str:
     return re.sub(r"[^A-Za-z0-9_]", "", name)
 
 
-def main():
-    geo = fetch_and_verify_geojson()
+def apply_india_view(geo: dict, areas: dict) -> None:
+    """Use Natural Earth's Indian depiction for Jammu and Kashmir and Ladakh."""
+    names = ("India", "China", "Pakistan", "Siachen Glacier")
+    features = {f["properties"]["NAME"]: f for f in geo["features"]}
+    original = {name: shape(features[name]["geometry"]) for name in names}
+    codes = {"B03", "B06", "B07", "B08", "B45"}
+    parts = {f["properties"]["BRK_A3"]: shape(f["geometry"]) for f in areas["features"]
+             if f["properties"]["ADM0_A3_IN"] == "IND" and f["properties"]["BRK_A3"] in codes}
+    if parts.keys() != codes:
+        raise ValueError("Missing northern India boundary data")
 
-    # Read existing COUNTRY_PIN_COORDS to maintain exact names and coordinates
+    # The two layers round shared vertices differently. Snap before dissolving
+    # internal seams, then cut the same outline out of both neighbouring paths.
+    borders = unary_union([g.boundary for g in original.values()])
+    north = snap(unary_union(list(parts.values())), borders, 0.0002)
+    joined = original["India"].union(north).union(original["Siachen Glacier"])
+    india = MultiPolygon([
+        Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area > 1e-6])
+        for p in joined.geoms
+    ])
+    updated = {"India": india, "China": original["China"].difference(india),
+               "Pakistan": original["Pakistan"].difference(india)}
+    if not unary_union(list(updated.values())).equals(unary_union(list(original.values()))):
+        raise ValueError("Northern border edit changed total land coverage")
+    for name, polygon in updated.items():
+        if not polygon.is_valid:
+            raise ValueError(f"Invalid revised outline for {name}")
+        features[name]["geometry"] = mapping(polygon)
+    geo["features"].remove(features["Siachen Glacier"])
+
+
+def generate_pins(svg: str, names: dict[str, str]) -> dict:
+    """Place country labels in the actual rounded SVG coordinate system."""
+    land = {}
+    for name, path in re.findall(r'<g id="([^"]+)"><path id="[^"]+" d="([^"]+)"', svg):
+        for ring in re.findall(r"M([^Z]+)Z", path):
+            points = [tuple(map(float, pt.split(","))) for pt in ring.split("L")]
+            if len(points) < 3:
+                continue
+            polygon = Polygon(points).buffer(0)
+            if polygon.area > 0 and (name not in land or polygon.area > land[name].area):
+                land[name] = polygon
+
+    pins = {}
+    for code, name in names.items():
+        polygon = land[name]
+        # Keep India's checked anchor. For other countries use the point with
+        # the most clearance from the coast/border on the largest landmass.
+        if code == "IN":
+            x, y = 1106.6, 269.9
+        else:
+            center = maximum_inscribed_circle(polygon, tolerance=0.005).coords[0]
+            x, y = (round(v, 4) for v in center)
+        if not polygon.contains(Point(x, y)):
+            raise ValueError(f"Pin outside projected land for {code}")
+        pins[code] = {"x": x, "y": y, "name": name}
+    return pins
+
+
+def main():
+    geo = fetch_and_verify_geojson(GEOJSON_URL, CACHE_PATH, EXPECTED_SHA256)
+    areas = fetch_and_verify_geojson(AREAS_URL, CACHE_PATH.with_name(AREAS_FILE), AREAS_SHA256)
+    apply_india_view(geo, areas)
+
+    # Preserve the app's country identifiers, never stale projected coordinates.
     existing_content = OUTPUT_FILE.read_text(encoding="utf-8")
     pin_block = existing_content[: existing_content.find("export const VEILORA_WORLD_SVG_RAW")]
 
@@ -210,6 +277,9 @@ def main():
 // - Version: 5.1.2 (commit: {PINNED_COMMIT})
 // - Source URL: {GEOJSON_URL}
 // - SHA-256 Checksum: {EXPECTED_SHA256}
+// - Jammu and Kashmir and Ladakh: Natural Earth India viewpoint (ADM0_A3_IN)
+// - Boundary layer: {AREAS_URL}
+// - Boundary SHA-256: {AREAS_SHA256}
 // - License: Public Domain / CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/)
 // - Generator: scripts/generate_world_map.py
 //
@@ -224,13 +294,10 @@ def main():
 
 """
 
-    # Keep pin coordinates block intact
-    # Find start of export interface CountryPinCoord
-    coord_start = pin_block.find("export interface CountryPinCoord")
-    if coord_start != -1:
-        clean_pin_block = pin_block[coord_start:]
-    else:
-        clean_pin_block = pin_block
+    pins = generate_pins(full_svg, iso_to_name)
+    declaration = "export const COUNTRY_PIN_COORDS: Record<string, CountryPinCoord> = "
+    clean_pin_block = pin_block[pin_block.index("export interface CountryPinCoord"):pin_block.index(declaration)]
+    clean_pin_block += declaration + json.dumps(pins, indent=2) + ";"
 
     new_ts_content = (
         doc_header

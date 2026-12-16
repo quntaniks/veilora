@@ -74,6 +74,7 @@ SoftEther VPN Client is distributed as an independent bundled runtime binary (`v
 
 ### World Map Vector Data (`vpn-mobile/constants/worldSvg.ts`)
 - **License**: Public Domain / CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/).
+- **Northern India boundary**: Natural Earth India viewpoint for Jammu and Kashmir and Ladakh, from the [1:50m disputed areas layer](https://github.com/nvkelso/natural-earth-vector/blob/9380cca83db5f9aef52d5e762765100745f84b27/geojson/ne_50m_admin_0_breakaway_disputed_areas.geojson).
 - **Origin & Attributions**: Natural Earth Cultural Vectors (Admin 0 - Countries, 1:50m, version 5.1.2, https://www.naturalearthdata.com).
 - **Source Dataset**: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/ne_50m_admin_0_countries.geojson
 - **Generator**: Produced via `scripts/generate_world_map.py`. Replaced unverified proprietary vendor artwork with clean, public-domain vector geometries matching Veilora's MIT distribution.

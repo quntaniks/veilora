@@ -321,7 +321,10 @@ export function SessionView({ map = false }: { map?: boolean }) {
       {map ? (
         <View style={{ flexGrow: 1, justifyContent: "center" }}>
           <MapPalette.Provider value={true}>
-            <VPNMap selectedServer={selectedServer} status={status} />
+            <VPNMap
+              selectedServer={isConnected && activeServer ? activeServer : selectedServer}
+              status={status}
+            />
           </MapPalette.Provider>
         </View>
       ) : (

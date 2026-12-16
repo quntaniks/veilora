@@ -21,11 +21,11 @@ import {
   COUNTRY_PIN_COORDS,
   PROTON_WORLD_SVG_RAW,
 } from "@/constants/worldSvg";
-import { VPNServer } from "@/context/VPNContext";
+import type { ActiveTunnelServer, VPNServer } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
 
 interface VPNMapProps {
-  selectedServer: VPNServer | null;
+  selectedServer: VPNServer | ActiveTunnelServer | null;
   status: "disconnected" | "connecting" | "connected";
 }
 
@@ -46,8 +46,10 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
     countryName: string;
   } | null>(null);
 
+  const needsLocation = status === "disconnected" && !selectedServer;
   useEffect(() => {
-    if (status !== "disconnected") return;
+    if (!needsLocation) return;
+    setCurrentLocation(null);
     let cancelled = false;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 5000);
@@ -89,16 +91,16 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [status]);
+  }, [needsLocation]);
 
-  const showCurrentLocation = status === "disconnected" && currentLocation !== null;
+  const showCurrentLocation = needsLocation && currentLocation !== null;
   const countryCode = showCurrentLocation
     ? currentLocation.countryCode
-    : (selectedServer?.countryShort ?? "US").toUpperCase();
-  const pinData = COUNTRY_PIN_COORDS[countryCode] ?? COUNTRY_PIN_COORDS.US;
+    : (selectedServer?.countryShort ?? "").trim().toUpperCase();
+  const pinData = COUNTRY_PIN_COORDS[countryCode];
   const routeLabel = showCurrentLocation
-    ? currentLocation.countryName
-    : selectedServer?.countryLong ?? "Fastest Route";
+    ? "Current · " + currentLocation.countryName
+    : selectedServer?.countryLong || "Location unavailable";
 
   const beaconColor =
     status === "connected"
@@ -232,15 +234,13 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
   }));
 
   const mapSvg = useMemo(() => {
-    const pinX = pinData?.x ?? 274.1;
-    const pinY = pinData?.y ?? 195.6;
-    const targetCountryName = pinData?.name ?? "UnitedStatesofAmerica";
+    const targetCountryName = pinData?.name;
 
     const viewW = 185;
     const viewH = 175;
-    const viewBoxX = Math.round(pinX - viewW / 2);
-    const viewBoxY = Math.round(pinY - viewH / 2);
-    const viewBox = `${viewBoxX} ${viewBoxY} ${viewW} ${viewH}`;
+    const viewBox = pinData
+      ? `${pinData.x - viewW / 2} ${pinData.y - viewH / 2} ${viewW} ${viewH}`
+      : "0 0 1538.434 700";
 
     const landFill = isDark ? "#1a1c1e" : "#e2e4e0";
     const landStroke = isDark ? "#121316" : "#d0d3cd";
@@ -279,7 +279,7 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
       style={[styles.container, { height: mapHeight, backgroundColor: colors.background }]}
       accessible={true}
       accessibilityRole="image"
-      accessibilityLabel={`World map showing server location in ${routeLabel}`}
+      accessibilityLabel={pinData ? `World map: ${routeLabel}` : "World map, location unavailable"}
     >
       <Animated.View style={[StyleSheet.absoluteFill, mapAnimStyle]}>
         <SvgXml xml={mapSvg} width="100%" height="100%" />
@@ -296,7 +296,7 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
         style={styles.bottomFade}
       />
 
-      <View pointerEvents="none" style={styles.beaconCenter}>
+      {pinData && <View pointerEvents="none" style={styles.beaconCenter}>
         <Animated.View
           style={[
             styles.pulseRing,
@@ -322,9 +322,9 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
           style={[styles.beaconAura, { backgroundColor: beaconColor }, haloStyle]}
         />
         <Animated.View style={[styles.beaconCore, { backgroundColor: beaconColor }, dotAnimStyle]} />
-      </View>
+      </View>}
 
-      <Animated.View pointerEvents="none" style={[styles.routeBadgeAnchor, badgeAnimStyle]}>
+      {pinData && <Animated.View pointerEvents="none" style={[styles.routeBadgeAnchor, badgeAnimStyle]}>
         <Surface
           elevation={2}
           style={[
@@ -341,7 +341,7 @@ export function VPNMap({ selectedServer, status }: VPNMapProps) {
             {routeLabel}
           </Text>
         </Surface>
-      </Animated.View>
+      </Animated.View>}
     </View>
   );
 }
