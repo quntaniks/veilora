@@ -70,6 +70,7 @@ export function OneUISwitch({
 
 const styles = StyleSheet.create({
   wrap: {
+    minHeight: 48,
     justifyContent: "center",
     alignItems: "center",
   },

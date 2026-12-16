@@ -1,3 +1,4 @@
+import { AppearanceContext } from "@/hooks/useColors";
 import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import { Linking, StyleSheet, View } from "react-native";
@@ -42,6 +43,7 @@ const PROTOCOLS: { value: VPNProtocol; label: string; fullLabel: string; desc: s
 
 export default function SettingsScreen() {
   const colors = useColors();
+  const appearance = React.useContext(AppearanceContext);
   const insets = useSafeAreaInsets();
   const { settings, updateSettings, openVPNSettings } = useVPN();
   const { openDnsSettings } = useBlocker();
@@ -93,6 +95,9 @@ export default function SettingsScreen() {
         </Text>
       </View>
 
+      <Text variant="labelMedium" style={[styles.sectionHeader,{color:colors.mutedForeground}]}>APPEARANCE</Text>
+      <SegmentedButtons value={appearance.mode} onValueChange={v=>appearance.change(v as typeof appearance.mode)}
+        buttons={[{value:"dark", label:"Dark"},{value:"light",label:"Light"},{value:"system",label:"System"}]}/>
       <Text variant="labelMedium" style={[styles.sectionHeader, { color: colors.mutedForeground }]}>
         TRANSPORT & TUNNEL DNS
       </Text>
@@ -236,7 +241,7 @@ export default function SettingsScreen() {
         <List.Item
           title="Application Version"
           titleStyle={{ color: colors.foreground, fontWeight: "600" }}
-          right={() => <Text variant="bodyMedium" style={{ color: colors.mutedForeground, alignSelf: "center" }}>1.0.0 (Android)</Text>}
+          right={() => <Text variant="bodyMedium" style={{ color: colors.mutedForeground, alignSelf: "center" }}>{currentVersion}</Text>}
         />
         <Divider />
         <List.Item

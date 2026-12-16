@@ -584,13 +584,13 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         });
       } else {
         existing.serverCount += 1;
-        if (s.ping < existing.minPing) {
+        if (s.ping > 0 && (existing.minPing <= 0 || s.ping < existing.minPing)) {
           existing.minPing = s.ping;
           existing.bestServer = s;
         }
       }
     }
-    return Array.from(map.values()).sort((a, b) => a.minPing - b.minPing);
+    return Array.from(map.values()).sort((a, b) => (a.minPing > 0 ? a.minPing : Infinity) - (b.minPing > 0 ? b.minPing : Infinity));
   }, [servers]);
 
   const selectCountry = useCallback(

@@ -1,21 +1,31 @@
-import { useColorScheme } from "react-native";
-
+import { createContext, useContext } from "react";
 import colors from "@/constants/colors";
-
-/**
- * Returns the design tokens for the current color scheme.
- *
- * The returned object contains all color tokens for the active palette
- * plus scheme-independent values like `radius`.
- *
- * Falls back to the light palette when no dark key is defined in
- * constants/colors.ts (the scaffold ships light-only by default).
- * When a sibling web artifact's dark tokens are synced into a `dark`
- * key, this hook will automatically switch palettes based on the
- * device's appearance setting.
- */
+export type AppearanceMode = "dark" | "light" | "system";
+export const AppearanceContext = createContext({
+  mode: "dark" as AppearanceMode,
+  dark: true,
+  change: (_mode: AppearanceMode) => {},
+});
+// The map fades and vector fills were designed against its original surfaces.
+export const MapPalette = createContext(false);
+const mapColors = {
+  dark: {
+    background: "#121316",
+    card: "#1C1D22",
+    border: "#2C2E38",
+    connected: "#22C55E",
+    disconnected: "#EF4444",
+  },
+  light: { background: "#F8F8F6", connected: "#16A34A" },
+};
 export function useColors() {
-  const scheme = useColorScheme();
-  const palette = scheme === "dark" ? colors.dark : colors.light;
-  return { ...palette, radius: colors.radius };
+  const { dark } = useContext(AppearanceContext);
+  const map = useContext(MapPalette);
+  const key = dark ? "dark" : "light";
+  return {
+    ...colors[key],
+    ...(map ? mapColors[key] : {}),
+    radius: colors.radius,
+    dark,
+  };
 }

@@ -226,7 +226,7 @@ export default function BlockerScreen() {
               mode="contained"
               compact
               buttonColor={colors.connecting}
-              textColor="#FFFFFF"
+              textColor={colors.dark ? "#16191C" : "#FFFFFF"}
               onPress={openDnsSettings}
               style={{ alignSelf: "flex-start", borderRadius: 12 }}
             >
@@ -404,7 +404,7 @@ export default function BlockerScreen() {
                           void toggleRule(rule.text, !rule.enabled);
                         }}
                       />
-                      <IconButton
+                      <IconButton style={{width:48,height:48,margin:0}}
                         icon="trash-can-outline"
                         size={18}
                         iconColor={colors.destructive}
@@ -494,7 +494,7 @@ export default function BlockerScreen() {
                 <>
                   <Divider />
                   <View style={styles.paginationRow}>
-                    <IconButton
+                    <IconButton style={{width:48,height:48,margin:0}}
                       icon="chevron-left"
                       size={20}
                       disabled={safeBlockedPage === 0}
@@ -504,7 +504,7 @@ export default function BlockerScreen() {
                     <Text variant="labelMedium" style={{ color: colors.mutedForeground }}>
                       Page {safeBlockedPage + 1} of {totalBlockedPages} ({recentBlocked.length})
                     </Text>
-                    <IconButton
+                    <IconButton style={{width:48,height:48,margin:0}}
                       icon="chevron-right"
                       size={20}
                       disabled={safeBlockedPage >= totalBlockedPages - 1}
