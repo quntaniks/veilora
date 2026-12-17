@@ -318,11 +318,12 @@ export function VPN() {
           <span>{vpnError}</span>
         </div>
       )}
+      {serversError && servers.length > 0 && <p role="alert">Refresh failed. Showing the previous server list.</p>}
       <ServerList
         servers={servers}
         loading={serversLoading}
-        loadError={Boolean(serversError)}
-        onRefresh={() => loadServers(country, true)}
+        loadError={Boolean(serversError) && servers.length === 0}
+        onRefresh={() => loadServers(true)}
         selectedHost={autoSelect ? '' : (selectedServer?.hostName ?? '')}
         activeHost={isConnected ? vpnInfo.serverHostName : ''}
         favorites={favorites}
@@ -337,7 +338,6 @@ export function VPN() {
           setCountry(c);
           setSelectedServer(null);
           setAutoSelect(true);
-          loadServers(c);
         }}
         countries={countries}
       />

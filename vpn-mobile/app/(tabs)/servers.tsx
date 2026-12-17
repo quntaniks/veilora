@@ -4,6 +4,7 @@ import { Ionicons } from "@expo/vector-icons";
 import {
   BottomSheetBackdrop,
   BottomSheetFlatList,
+  BottomSheetTextInput,
   BottomSheetModal,
 } from "@gorhom/bottom-sheet";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -106,7 +107,7 @@ function PingBadge({
           variant="labelMedium"
           style={[styles.pingText, { color: colors.mutedForeground }]}
         >
-          …
+          â€¦
         </Text>
       </Animated.View>
     );
@@ -119,7 +120,7 @@ function PingBadge({
           variant="labelMedium"
           style={[styles.pingText, { color: colors.mutedForeground }]}
         >
-          —
+          â€”
         </Text>
       </View>
     );
@@ -286,6 +287,7 @@ export default function ServersScreen() {
     connect,
     switchServer,
     addCustomServer,
+    removeCustomServer,
     refreshServers,
     probeCountryServers,
     serverSearchQuery,
@@ -298,6 +300,9 @@ export default function ServersScreen() {
   const [favoriteIds, setFavoriteIds] = useState<string[] | null>(null);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [activeCountryKey, setActiveCountryKey] = useState<string | null>(null);
+  const [editing, setEditing] = useState<VPNServer | null>(null);
+  const [profileName, setProfileName] = useState("");
+  const [saving, setSaving] = useState(false);
   const [importing, setImporting] = useState(false);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
   const showSkeleton = loadingServers && servers.length === 0;
@@ -426,6 +431,25 @@ export default function ServersScreen() {
     () => countries.find((c) => c.key === activeCountryKey) ?? null,
     [countries, activeCountryKey],
   );
+
+  const editProfile = async (profile: VPNServer, remove: boolean) => {
+    if (saving) return;
+    setSaving(true);
+    try {
+      if (remove) {
+        await removeCustomServer(profile.id);
+        setFavoriteIds(ids => ids?.filter(id => id !== profile.id) ?? null);
+      } else {
+        await addCustomServer({ ...profile, hostName: profileName.trim() });
+      }
+      setEditing(null);
+      sheetRef.current?.dismiss();
+    } catch (error) {
+      Alert.alert("Profile change failed", error instanceof Error ? error.message : "Try again.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const connectAndReturn = (server: VPNServer) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -883,7 +907,7 @@ export default function ServersScreen() {
                             : colors.mutedForeground,
                         }}
                       >
-                        {i === 2 && importing ? "Adding…" : name}
+                        {i === 2 && importing ? "Addingâ€¦" : name}
                       </Text>
                     </Pressable>
                   );
@@ -988,7 +1012,7 @@ export default function ServersScreen() {
                         {item.servers.length}{" "}
                         {item.servers.length === 1 ? "server" : "servers"}
                         {!item.isCustom
-                          ? ` · best ${item.bestServer.speedMbps} Mbps`
+                          ? ` Â· best ${item.bestServer.speedMbps} Mbps`
                           : ""}
                       </Text>
                     </View>
@@ -1071,7 +1095,7 @@ export default function ServersScreen() {
         snapPoints={snapPoints}
         enableDynamicSizing={false}
         enablePanDownToClose
-        onDismiss={() => setActiveCountryKey(null)}
+        onDismiss={() => { setActiveCountryKey(null); setEditing(null); }}
         backdropComponent={renderBackdrop}
         backgroundStyle={{
           backgroundColor: colors.card,
@@ -1123,6 +1147,26 @@ export default function ServersScreen() {
             </View>
             <Divider />
 
+            {editing && (
+              <View style={{ padding: 16, gap: 8 }}>
+                <BottomSheetTextInput
+                  accessibilityLabel="Profile name"
+                  value={profileName}
+                  onChangeText={setProfileName}
+                  maxLength={80}
+                  style={{ color: colors.foreground, padding: 12, borderWidth: 1, borderColor: colors.mutedForeground, borderRadius: 12 }}
+                />
+                <View style={{ flexDirection: "row", flexWrap: "wrap" }}>
+                  <Button disabled={saving || !profileName.trim()} onPress={() => void editProfile(editing, false)}>Save</Button>
+                  <Button disabled={saving} onPress={() => setEditing(null)}>Cancel</Button>
+                  <Button disabled={saving} onPress={() => Alert.alert(
+                    "Delete profile?", "Remove " + editing.hostName + " from this device?",
+                    [{ text: "Cancel", style: "cancel" },
+                     { text: "Delete", style: "destructive", onPress: () => void editProfile(editing, true) }],
+                  )}>Delete</Button>
+                </View>
+              </View>
+            )}
             <BottomSheetFlatList
               data={activeCountry.servers}
               keyExtractor={(srv: VPNServer) => srv.id}
@@ -1132,7 +1176,7 @@ export default function ServersScreen() {
               renderItem={({ item: srv }: { item: VPNServer }) => {
                 const isSelected = selectedServer?.id === srv.id;
                 const isFav = favoriteIds?.includes(srv.id) ?? false;
-                const label = srv.hostName
+                const label = srv.custom ? srv.hostName : srv.hostName
                   ? srv.hostName.split(".")[0].toUpperCase()
                   : srv.ip;
 
@@ -1225,6 +1269,14 @@ export default function ServersScreen() {
                       </View>
                     </Pressable>
 
+                    {srv.custom && (
+                      <IconButton
+                        icon="pencil-outline"
+                        accessibilityLabel={"Edit " + srv.hostName}
+                        disabled={saving}
+                        onPress={() => { setEditing(srv); setProfileName(srv.hostName); }}
+                      />
+                    )}
                     <FavoriteStarButton
                       isFavorite={isFav}
                       disabled={!favoriteIds}

@@ -114,7 +114,7 @@ interface VPNStateContextType {
   isFavorite: (hostName: string) => boolean;
   vpnError: string | null;
   clearVpnError: () => void;
-  loadServers: (countryOverride?: string, refresh?: boolean) => Promise<void>;
+  loadServers: (refresh?: boolean) => Promise<void>;
   connectVPN: (serverOverride?: VPNServer | null) => Promise<void>;
   disconnectVPN: () => Promise<void>;
 }
@@ -214,21 +214,19 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, []);
 
-  const loadServers = useCallback(async (countryOverride?: string, refresh = false) => {
+  const loadServers = useCallback(async (refresh = false) => {
     const reqId = ++serverRequestId.current;
-    const targetCountry = countryOverride !== undefined ? countryOverride : '';
     setServersLoading(true);
     setServersError(null);
     try {
       if (refresh) {
         await VPNRefreshServers();
       }
-      const list = await VPNGetServers(targetCountry, false);
+      const list = await VPNGetServers('', false);
       if (reqId === serverRequestId.current) {
         const relays = list ?? [];
         setServers(relays);
-        if (!targetCountry)
-          setCountries([...new Set(relays.map((relay) => relay.countryShort).filter(Boolean))].sort());
+        setCountries([...new Set(relays.map((relay) => relay.countryShort).filter(Boolean))].sort());
       }
     } catch (err: unknown) {
       if (reqId === serverRequestId.current) {
@@ -244,7 +242,7 @@ export function VPNStateProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     refreshStatus();
-    loadServers('');
+    loadServers();
     const cancel = EventsOn('vpn:statusChanged', (info: vpn.ConnectionInfo) => {
       if (info) {
         const normalized = normalizeInfo(info);

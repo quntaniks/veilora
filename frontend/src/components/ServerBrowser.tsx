@@ -162,7 +162,7 @@ export function ServerBrowser({
             aria-label="Refresh server list"
             title="Refresh server list"
             disabled={serversLoading}
-            onClick={() => loadServers('', true)}
+            onClick={() => loadServers(true)}
           >
             <Icon icon="refresh" size={12} />
           </button>
@@ -220,15 +220,16 @@ export function ServerBrowser({
             </button>
           )}
 
+          {serversError && servers.length > 0 && <p role="alert">Refresh failed. Showing the previous server list.</p>}
           {serversLoading && servers.length === 0 ? (
             <div className="server-browser__state">
               <Spinner size={18} />
               <span>Loading servers…</span>
             </div>
-          ) : serversError ? (
+          ) : serversError && servers.length === 0 ? (
             <div className="server-browser__state server-browser__state--error" role="alert">
               <span>{serversError}</span>
-              <button type="button" className="server-browser__action-btn" onClick={() => loadServers('', true)}>
+              <button type="button" className="server-browser__action-btn" onClick={() => loadServers(true)}>
                 Retry
               </button>
             </div>

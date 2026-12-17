@@ -256,3 +256,23 @@ func TestStableWindowsDoesNotSwitchChannels(t *testing.T) {
 		t.Fatalf("unexpected stable update result: %+v", st)
 	}
 }
+
+func TestRollingReleaseAfterAndroidPage(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("per_page") != "100" {
+			t.Error("lost page size")
+		}
+		if r.URL.Query().Get("page") == "1" {
+			w.Header().Set("Link", `<https://example.invalid/?page=2>; rel="next"`)
+			fmt.Fprint(w, `[{"tag_name":"android-v1.0.0-34"}]`)
+			return
+		}
+		fmt.Fprint(w, `[{"tag_name":"latest","name":"Veilora rolling build 121"}]`)
+	}))
+	defer srv.Close()
+	su := &SelfUpdater{version: "rolling build 120", goos: "windows", goarch: "amd64", httpClient: srv.Client(), releasesAPIURL: srv.URL + "?per_page=100"}
+	rel, _, err := su.fetchLatestStableRelease()
+	if err != nil || rel.Version != "rolling build 121" {
+		t.Fatalf("page two: %+v %v", rel, err)
+	}
+}

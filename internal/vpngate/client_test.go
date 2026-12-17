@@ -93,3 +93,33 @@ func TestRejectInsecureDirectory(t *testing.T) {
 		t.Fatalf("downgrade allowed: %v", err)
 	}
 }
+
+func TestDirectorySnapshotIsolationAndFailedRefresh(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, sampleCSV) }))
+	defer srv.Close()
+	c := NewClient()
+	c.httpClient = srv.Client()
+	c.SetEndpoints([]string{srv.URL})
+	rows, err := c.GetServers("", false)
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("initial load: %v", err)
+	}
+	rows[0].HostName = "changed"
+	cached, err := c.GetServers("", false)
+	if err != nil || len(cached) != 1 || cached[0].HostName == "changed" {
+		t.Fatal("shared cached slice")
+	}
+	c.InvalidateCache()
+	c.SetEndpoints([]string{"http://invalid.example"})
+	if _, err := c.GetServers("", true); err == nil {
+		t.Fatal("stale cache hid failed refresh")
+	}
+}
+
+func TestRankingPreservesInputAndPenalizesMissingLatency(t *testing.T) {
+	rows := []Server{{Ping: 0, OpenVPNConfigBase64: "a"}, {Ping: 10, OpenVPNConfigBase64: "b"}}
+	ranked := RankServers(rows)
+	if ranked[0].Ping != 10 || rows[1].ComputedScore != 0 {
+		t.Fatal("bad ranking or input mutation")
+	}
+}

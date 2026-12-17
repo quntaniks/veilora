@@ -126,19 +126,15 @@ func (c *Client) fetchOrCached() ([]Server, error) {
 
 	// Double-check after acquiring write lock.
 	if !c.cachedAt.IsZero() && time.Since(c.cachedAt) < cacheExpiry {
-		return c.cached, nil
+		return append([]Server(nil), c.cached...), nil
 	}
 
 	servers, err := c.fetchLocked()
 	if err != nil {
-		if len(c.cached) > 0 {
-			log.Printf("vpngate: fetch failed, using stale cache: %v", err)
-			return c.cached, nil
-		}
 		return nil, err
 	}
 
-	c.cached = servers
+	c.cached = append([]Server(nil), servers...)
 	c.cachedAt = time.Now()
 	log.Printf("vpngate: refreshed server list (%d servers)", len(servers))
 	return servers, nil

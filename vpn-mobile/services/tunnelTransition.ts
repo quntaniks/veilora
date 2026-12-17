@@ -4,7 +4,7 @@ export function refreshSelection<T extends { id: string; custom?: boolean; count
   if (previous?.custom) return previous;
   return available.find(s => s.id === previous?.id && s.countryShort === previous.countryShort)
     ?? available.find(s => s.countryShort === previous?.countryShort)
-    ?? available[0] ?? null;
+    ?? (previous ? null : available[0] ?? null);
 }
 
 export async function waitForState<T>(

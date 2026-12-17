@@ -38,7 +38,7 @@ The desktop interface uses restrained light/dark surfaces, keyboard-accessible n
 | Ad blocking | Local HTTP/HTTPS proxy, filter subscriptions, custom rules, app routing, and request history are implemented. Live filtering has not been verified in this fork. |
 | VPN | Standalone Windows builds include OpenVPN, its DLLs, and a signed TAP driver; no existing OpenVPN or SoftEther installation is needed. Windows asks for administrator approval at startup, including sign-in. The optional experimental kill switch applies after bundled OpenVPN connects from the main window, tray or auto-connect and ends on explicit disconnect or app exit. SoftEther remains optional; live connectivity and leak protection remain unverified. |
 | Mobile | Standalone Android OpenVPN client (`vpn-mobile/`) using Android `VpnService` and pinned `ics-openvpn` `v0.7.69` (`arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64`), with `.ovpn` profile sanitization, custom tunnel DNS, and optional profile sharing; Standalone DNS blocking and OpenVPN are mutually exclusive. APK packaging, TypeScript checks, and sanitizer unit tests pass; live tunnel establishment and traffic routing remain unverified on a device or emulator. |
-| Updates | Automatic updates are disabled to prevent this fork from installing upstream Zen releases. |
+| Updates | Windows checks Veilora releases according to your update preferences. Android offers signed APK updates. |
 
 HTTPS filtering requires a locally generated root certificate. Read the [privacy notes](PRIVACY_POLICY.md) and [security notes](SECURITY.md) before enabling it. A successful build is not proof of working VPN protection.
 

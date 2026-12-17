@@ -14,7 +14,7 @@ func scoreServer(s *Server) float64 {
 		speedScore = 1
 	}
 
-	pingScore := 1.0
+	pingScore := 0.0 // Unknown latency earns no bonus.
 	if s.Ping > 0 {
 		pingScore = 1.0 - (float64(s.Ping) / maxPing)
 		if pingScore < 0 {
@@ -48,8 +48,9 @@ func RankServers(servers []Server) []Server {
 		if servers[i].OpenVPNConfigBase64 == "" {
 			continue
 		}
-		servers[i].ComputedScore = scoreServer(&servers[i])
-		ranked = append(ranked, servers[i])
+		server := servers[i]
+		server.ComputedScore = scoreServer(&server)
+		ranked = append(ranked, server)
 	}
 	sort.Slice(ranked, func(i, j int) bool {
 		return ranked[i].ComputedScore > ranked[j].ComputedScore

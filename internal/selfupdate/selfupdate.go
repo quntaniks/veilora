@@ -551,32 +551,57 @@ func verifyStagedPackage(path string, rel *release) error {
 	return nil
 }
 
-func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
+func (su *SelfUpdater) releasePage(page int) ([]githubRelease, bool, string, error) {
 	req, err := http.NewRequest(http.MethodGet, su.releasesAPIURL, nil) // #nosec G704 -- releasesAPIURL defaults to official GitHub API
 	if err != nil {
-		return nil, "unreachable", fmt.Errorf("create request: %w", err)
+		return nil, false, "unreachable", fmt.Errorf("create request: %w", err)
 	}
+	query := req.URL.Query()
+	query.Set("page", strconv.Itoa(page))
+	req.URL.RawQuery = query.Encode()
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "Veilora-Desktop")
 
 	resp, err := su.httpClient.Do(req)
 	if err != nil {
 		if isOfflineErr(err) {
-			return nil, "offline", errors.New("you appear to be offline; check your network connection and try again")
+			return nil, false, "offline", errors.New("you appear to be offline; check your network connection and try again")
 		}
-		return nil, "unreachable", fmt.Errorf("unable to reach the release service: %w", err)
+		return nil, false, "unreachable", fmt.Errorf("unable to reach the release service: %w", err)
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, "unreachable", fmt.Errorf("release service returned HTTP %d", resp.StatusCode)
+		return nil, false, "unreachable", fmt.Errorf("release service returned HTTP %d", resp.StatusCode)
 	}
 
 	var releases []githubRelease
 	if err := json.NewDecoder(resp.Body).Decode(&releases); err != nil {
-		return nil, "unreachable", fmt.Errorf("decode release list: %w", err)
+		return nil, false, "unreachable", fmt.Errorf("decode release list: %w", err)
 	}
 
+	// Only follow pagination on the configured endpoint, never arbitrary Link URLs.
+	return releases, strings.Contains(resp.Header.Get("Link"), `rel="next"`), "", nil
+}
+
+func (su *SelfUpdater) fetchLatestStableRelease() (*release, string, error) {
+	var releases []githubRelease
+	for page := 1; ; page++ {
+		if page > 100 {
+			return nil, "unreachable", errors.New("release pagination limit exceeded")
+		}
+		rows, more, reason, err := su.releasePage(page)
+		if err != nil {
+			return nil, reason, err
+		}
+		releases = append(releases, rows...)
+		if !more || len(rows) == 0 {
+			break
+		}
+		if _, rolling := rollingNumber(su.version); rolling && slices.ContainsFunc(rows, func(r githubRelease) bool { return r.TagName == "latest" && !r.Draft && !r.Prerelease }) {
+			break
+		}
+	}
 	expectedAsset, installKind := expectedAssetName(su.goos, su.goarch, su.isPortable)
 	_, rolling := rollingNumber(su.version)
 	var best, fallback, rollingRelease *githubRelease

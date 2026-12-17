@@ -25,6 +25,7 @@ import {
   subscribeVpnState,
 } from "@/modules/veilora-vpn";
 
+import { loadDirectories, restoreIndependently } from "@/services/relayDirectory";
 import { refreshSelection, waitForState } from "@/services/tunnelTransition";
 
 export type VPNStatus = NativeTunnelStatus;
@@ -102,6 +103,7 @@ interface VPNContextValue {
   switchServer: (server: VPNServer) => Promise<void>;
   exportProfile: () => Promise<void>;
   selectServer: (server: VPNServer) => void;
+  removeCustomServer: (id: string) => Promise<void>;
   addCustomServer: (server: VPNServer) => Promise<void>;
   selectCountry: (countryCode: string) => void;
   refreshServers: () => Promise<void>;
@@ -164,6 +166,7 @@ export function formatReadableStage(stage: string): string {
   return stage.charAt(0).toUpperCase() + stage.slice(1);
 }
 
+const unavailableCountry = "Your selected country is unavailable. Choose another location.";
 const VPN_GATE_URL = "https://www.vpngate.net/api/iphone/";
 const VPN_GATE_MIRROR = "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror";
 
@@ -216,7 +219,8 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   const [exporting, setExporting] = useState(false);
   const exportInProgress = useRef(false);
   const [selectedServer, setSelectedServer] = useState<VPNServer | null>(null);
-  selectedServerRef.current = selectedServer;
+  const refreshId = useRef(0);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
   const [providerServers, setServers] = useState<VPNServer[]>([]);
   const [customServers, setCustomServers] = useState<VPNServer[]>([]);
   const servers = useMemo(() => [...customServers, ...providerServers], [customServers, providerServers]);
@@ -255,38 +259,52 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = subscribeVpnState(applyNativeState);
-    (async () => {
-      try {
-        const [savedSettings, savedServer, cachedServers, savedCustomServers, nativeState] = await Promise.all([
-          AsyncStorage.getItem(STORAGE_KEYS.settings),
-          AsyncStorage.getItem(STORAGE_KEYS.selectedServer),
-          AsyncStorage.getItem(STORAGE_KEYS.cachedServers).catch(() => null),
-          AsyncStorage.getItem(STORAGE_KEYS.customServers),
-          getVpnState(),
-        ]);
-        if (savedSettings) setSettings(normalizeSettings(JSON.parse(savedSettings)));
-        if (savedServer) {
-          const parsedSaved = JSON.parse(savedServer) as VPNServer;
-          setSelectedServer({ ...parsedSaved, ping: 0 });
-        }
-        if (cachedServers) {
-          const list = JSON.parse(cachedServers);
-          if (Array.isArray(list) && list.length > 0) {
-            setServers(list.map((s: VPNServer) => ({ ...s, ping: 0 })));
-          }
-        }
-        if (savedCustomServers) {
-          const list = JSON.parse(savedCustomServers);
-          if (Array.isArray(list)) setCustomServers(list);
-        }
-        if (nativeState) {
-          applyNativeState(nativeState);
-        }
-      } catch {}
+    let active = true;
+    let receivedEvent = false;
+    const unsubscribe = subscribeVpnState(state => {
+      receivedEvent = true;
+      applyNativeState(state);
+    });
+    async function restore(key: keyof typeof STORAGE_KEYS) {
+      const raw = await AsyncStorage.getItem(STORAGE_KEYS[key]);
+      if (!raw || !active) return;
+      const data = JSON.parse(raw);
+      if (key === "settings") {
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Invalid settings");
+        setSettings(normalizeSettings(data));
+        return;
+      }
+      const list = key === "selectedServer" ? [data] : data;
+      if (!Array.isArray(list) || list.some(s => !s || !s.id ||
+          ["id","hostName","ip","operator","countryLong","countryShort","ovpnConfigBase64"]
+            .some(field => typeof s[field] !== "string"))) throw Error("Invalid server data");
+      if (key === "selectedServer") {
+        const saved = { ...data, ping: 0 };
+        selectedServerRef.current = saved;
+        setSelectedServer(saved);
+      } else if (key === "cachedServers") {
+        setServers(list.map(s => ({ ...s, ping: 0 })));
+      } else setCustomServers(list);
+    }
+    void restoreIndependently({
+      settings: () => restore("settings"),
+      selection: () => restore("selectedServer"),
+      cache: () => restore("cachedServers"),
+      profiles: () => restore("customServers"),
+      tunnel: async () => {
+        const state = await getVpnState();
+        if (active && state && !receivedEvent) applyNativeState(state);
+      },
+    }).then(failed => {
+      if (!active) return;
+      if (failed.length) setRestoreError("Could not restore: " + failed.join(", "));
       void refreshServers();
-    })();
-    return unsubscribe;
+    });
+    return () => {
+      active = false;
+      refreshId.current++;
+      unsubscribe();
+    };
   }, [applyNativeState]);
 
   const probeTargets = useCallback(async (targets: VPNServer[]) => {
@@ -306,12 +324,8 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     setServers((prev) =>
       prev.map((s) => (rtts[s.id] !== undefined ? { ...s, ping: rtts[s.id] } : s))
     );
-    setSelectedServer((prev) => {
-      if (!prev || rtts[prev.id] === undefined) return prev;
-      const updated = { ...prev, ping: rtts[prev.id] };
-      AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(updated)).catch(() => {});
-      return updated;
-    });
+    setSelectedServer(prev => prev && rtts[prev.id] !== undefined
+      ? { ...prev, ping: rtts[prev.id] } : prev);
   }, []);
 
   const probeCountryServers = useCallback(
@@ -326,100 +340,77 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshServers = useCallback(async () => {
+    const id = ++refreshId.current;
     setLoadingServers(true);
     setServerRefreshError(null);
+    let parsed: VPNServer[] = [];
     try {
-      const feeds = await Promise.allSettled([
-        fetchDirectoryFile(VPN_GATE_URL),
-        fetchMirrorDirectory(),
-      ]);
-      const lines = feeds.flatMap((feed) =>
-        feed.status === "fulfilled"
-          ? feed.value.split(/\r?\n/).filter((line) => line && !/^[*#]/.test(line))
-          : []
-      );
-      const seen = new Set<string>();
-      const parsed: VPNServer[] = lines
-        .map((line) => {
-          const cols = line.split(",");
-          if (cols.length < 15) return null;
-          const speed = Math.round(parseInt(cols[4] ?? "0", 10) / 1_000_000);
-          const score = parseInt(cols[2] ?? "0", 10);
-          const b64 = cols[14] ? cols[14].trim() : undefined;
-          return {
-            id: cols[1] ?? "",
-            hostName: cols[0] ?? "",
-            ip: cols[1] ?? "",
-            countryLong: cols[5] ?? "",
-            countryShort: (cols[6] ?? "").trim().toUpperCase(),
-            ping: 0, // Measured from device via native TCP RTT, never CSV server-side ping
-            speedMbps: isNaN(speed) ? 0 : speed,
-            sessions: parseInt(cols[7] ?? "0", 10),
-            operator: cols[12] ?? "VPNGATE",
-            score: isNaN(score) ? 0 : score,
-            ovpnConfigBase64: b64,
-          } as VPNServer;
-        })
-        .filter(Boolean)
-        .filter((s) => s!.ip && s!.ovpnConfigBase64 && /^[A-Z]{2}$/.test(s!.countryShort))
-        .filter((server) => {
-          if (!server || seen.has(server.id)) return false;
-          seen.add(server.id);
-          return true;
-        })
-        .sort((a, b) => (b?.score ?? 0) - (a?.score ?? 0)) as VPNServer[];
-
-      if (!parsed.length) throw new Error("Provider returned no usable profiles");
-      {
-        setServers(parsed);
-        const currentSelected = refreshSelection(selectedServerRef.current, parsed);
-        setSelectedServer(currentSelected);
-        if (currentSelected) {
-          void AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(currentSelected)).catch(() => {});
+      await loadDirectories([fetchDirectoryFile(VPN_GATE_URL), fetchMirrorDirectory()], rows => {
+        if (id !== refreshId.current) return;
+        parsed = rows;
+        setServers(rows);
+        const preferred = selectedServerRef.current;
+        const exact = preferred && rows.find(s => s.id === preferred.id && s.countryShort === preferred.countryShort);
+        if (!preferred?.custom) {
+          const initial = exact ?? (preferred ? null : rows[0]);
+          if (!preferred) selectedServerRef.current = initial;
+          setSelectedServer(initial);
         }
-        // Phase 1: probe 1 top server per country + currently selected server
-        const topPerCountry: VPNServer[] = [];
-        const seenCountries = new Set<string>();
-        const seenIds = new Set<string>();
-        if (currentSelected && !currentSelected.custom) {
-          topPerCountry.push(currentSelected);
-          seenIds.add(currentSelected.id);
-        }
-        for (const srv of parsed) {
-          if (!seenCountries.has(srv.countryShort)) {
-            seenCountries.add(srv.countryShort);
-            if (!seenIds.has(srv.id)) {
-              seenIds.add(srv.id);
-              topPerCountry.push(srv);
-            }
+      });
+      if (id !== refreshId.current) return;
+      if (!parsed.length) throw new Error("No usable profiles");
+      const currentSelected = refreshSelection(selectedServerRef.current, parsed);
+      setSelectedServer(currentSelected);
+      if (currentSelected) {
+        selectedServerRef.current = currentSelected;
+        void AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(currentSelected)).catch(() => {});
+      } else {
+        setServerRefreshError(unavailableCountry);
+      }
+      // Phase 1: probe 1 top server per country + currently selected server
+      const topPerCountry: VPNServer[] = [];
+      const seenCountries = new Set<string>();
+      const seenIds = new Set<string>();
+      if (currentSelected && !currentSelected.custom) {
+        topPerCountry.push(currentSelected);
+        seenIds.add(currentSelected.id);
+      }
+      for (const srv of parsed) {
+        if (!seenCountries.has(srv.countryShort)) {
+          seenCountries.add(srv.countryShort);
+          if (!seenIds.has(srv.id)) {
+            seenIds.add(srv.id);
+            topPerCountry.push(srv);
           }
         }
-        void probeTargets(topPerCountry);
-
-        // Android's SQLite cursor has a finite per-row capacity. Limit only the offline cache.
-        const cachedProfiles: string[] = [];
-        let cacheLength = 2;
-        for (const server of parsed) {
-          const entry = JSON.stringify(server);
-          if (cacheLength + entry.length + 1 > 600_000) break;
-          cachedProfiles.push(entry);
-          cacheLength += entry.length + 1;
-        }
-        AsyncStorage.setItem(STORAGE_KEYS.cachedServers, "[" + cachedProfiles.join(",") + "]").catch(() => {});
       }
-    } catch (err) {
-      console.warn("Failed to fetch VPNGate servers:", err);
-      setServerRefreshError("Unable to refresh servers. Showing cached list.");
+      void probeTargets(topPerCountry).catch(() => {
+        if (id === refreshId.current) setServerRefreshError(error => error ?? "Latency checks failed.");
+      });
+
+      // Android's SQLite cursor has a finite per-row capacity. Limit only the offline cache.
+      const cachedProfiles: string[] = [];
+      let cacheLength = 2;
+      for (const server of parsed) {
+        const entry = JSON.stringify(server);
+        if (cacheLength + entry.length + 1 > 600_000) break;
+        cachedProfiles.push(entry);
+        cacheLength += entry.length + 1;
+      }
+      AsyncStorage.setItem(STORAGE_KEYS.cachedServers, "[" + cachedProfiles.join(",") + "]").catch(() => {});
+    } catch {
+      if (id !== refreshId.current) return;
+      setServerRefreshError("Unable to refresh servers. Saved locations may be out of date.");
     } finally {
-      setLoadingServers(false);
+      if (id === refreshId.current) setLoadingServers(false);
     }
   }, [probeTargets]);
 
   const switching = useRef(false);
   const connect = useCallback(
     async (server?: VPNServer) => {
-      const requested = server ?? selectedServer ?? servers[0];
-      const target = requested?.custom ? requested : servers.find(s => s.id === requested?.id) ?? requested;
+      const requested = server ?? selectedServer;
+      const target = servers.find(s => s.id === requested?.id && s.countryShort === requested.countryShort);
       if (!target) {
         setConnectionError("Select a server first.");
         setRecoveryAction(null);
@@ -434,6 +425,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         return;
       }
 
+      selectedServerRef.current = target;
       setSelectedServer(target);
       setConnectionError(null);
       setRecoveryAction(null);
@@ -554,17 +546,34 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
 
   const selectServer = useCallback(async (server: VPNServer) => {
     // Selecting a server MUST NEVER silently start or interrupt a tunnel.
+    selectedServerRef.current = server;
     setSelectedServer(server);
+    setServerRefreshError(error => error === unavailableCountry ? null : error);
     try {
       await AsyncStorage.setItem(STORAGE_KEYS.selectedServer, JSON.stringify(server));
-    } catch {}
+    } catch { setRestoreError("Could not save the selected server."); }
   }, []);
 
   const addCustomServer = useCallback(async (server: VPNServer) => {
+    if (!server.custom || !server.hostName.trim()) throw Error("Enter a profile name.");
     const next = [server, ...customServers.filter((item) => item.id !== server.id)];
     const serialized = JSON.stringify(next);
     if (serialized.length > 1_500_000) throw new Error("The saved profile list is full.");
     await AsyncStorage.setItem(STORAGE_KEYS.customServers, serialized);
+    setCustomServers(next);
+    if (selectedServerRef.current?.id === server.id) await selectServer(server);
+  }, [customServers, selectServer]);
+
+  const removeCustomServer = useCallback(async (id: string) => {
+    if (statusRef.current !== "disconnected") throw Error("Disconnect before removing a profile.");
+    const next = customServers.filter(server => server.id !== id);
+    if (next.length === customServers.length) return;
+    if (selectedServerRef.current?.id === id) {
+      await AsyncStorage.removeItem(STORAGE_KEYS.selectedServer);
+      selectedServerRef.current = null;
+      setSelectedServer(null);
+    }
+    await AsyncStorage.setItem(STORAGE_KEYS.customServers, JSON.stringify(next));
     setCustomServers(next);
   }, [customServers]);
 
@@ -647,7 +656,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         servers,
         availableCountries,
         loadingServers,
-        serverRefreshError,
+        serverRefreshError: [restoreError, serverRefreshError].filter(Boolean).join(". ") || null,
         serverSearchQuery,
         setServerSearchQuery,
         settings,
@@ -657,6 +666,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         exportProfile,
         selectServer,
         addCustomServer,
+        removeCustomServer,
         selectCountry,
         refreshServers,
         probeCountryServers,
