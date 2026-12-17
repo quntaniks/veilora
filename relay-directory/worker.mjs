@@ -2,8 +2,11 @@ const PRIMARY = 'https://www.vpngate.net/api/iphone/';
 const HEADER =
   '#HostName,IP,Score,Ping,Speed,CountryLong,CountryShort,NumVpnSessions,Uptime,TotalUsers,TotalTraffic,LogType,Operator,Message,OpenVPN_ConfigData_Base64';
 const KEY = 'directory-v1';
-const MAX_BYTES = 4_000_000;
+const SEEN_KEY = 'pool-seen-v1';
+const MAX_BYTES = 8_000_000;
 const TTL = 6 * 3600;
+const POOL_TTL_MS = 2 * 3600 * 1000;
+const MAX_POOL_SERVERS = 250;
 const MIRROR = 'https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror';
 
 // The directory is provider-reported. It does not attest tunnel reachability.
@@ -64,10 +67,68 @@ export function combine(feeds) {
     }
   }
   if (!rows.size) throw new Error('No usable relay profiles');
-  const sorted = [...rows.values()].sort((a, b) => b.score - a.score);
+  const sorted = [...rows.values()].sort((a, b) => b.score - a.score).slice(0, MAX_POOL_SERVERS);
   const csv = ['*vpn_servers', HEADER, ...sorted.map((s) => s.row), '*', ''].join('\n');
   if (csv.length > MAX_BYTES) throw new Error('Directory too large');
-  return { csv, count: rows.size };
+  return { csv, count: sorted.length, ips: [...rows.keys()] };
+}
+
+function parseSnapshotRows(csvText) {
+  const byIp = new Map();
+  if (typeof csvText !== 'string') return byIp;
+  for (const line of csvText.split('\n')) {
+    const trimmed = line.trimEnd();
+    if (!trimmed || trimmed.startsWith('*') || trimmed.startsWith('#')) continue;
+    const fields = trimmed.split(',');
+    if (fields.length !== 15) continue;
+    const ip = fields[1];
+    const score = Number(fields[2]);
+    if (ip && Number.isFinite(score)) {
+      byIp.set(ip, { score, row: trimmed });
+    }
+  }
+  return byIp;
+}
+
+async function mergeRollingPool(env, snapshot, now) {
+  const seen = {};
+  for (const ip of snapshot.ips) seen[ip] = now;
+  if (typeof env.RELAYS.getWithMetadata !== 'function') {
+    return { ...snapshot, seen };
+  }
+  try {
+    const [prevDir, prevSeenRaw] = await Promise.all([
+      env.RELAYS.getWithMetadata(KEY, 'text'),
+      typeof env.RELAYS.get === 'function' ? env.RELAYS.get(SEEN_KEY, 'json') : Promise.resolve(null),
+    ]);
+    const prevRows = parseSnapshotRows(prevDir?.value);
+    const prevUpdated = Number(prevDir?.metadata?.updated) || 0;
+    const prevSeen = prevSeenRaw && typeof prevSeenRaw === 'object' ? prevSeenRaw : {};
+    const freshRows = parseSnapshotRows(snapshot.csv);
+    const merged = new Map(freshRows);
+
+    for (const [ip, entry] of prevRows) {
+      if (merged.has(ip)) continue;
+      const lastSeen = Number(prevSeen[ip]) || prevUpdated;
+      if (lastSeen > 0 && now - lastSeen < POOL_TTL_MS) {
+        merged.set(ip, entry);
+        seen[ip] = lastSeen;
+      }
+    }
+
+    const sorted = [...merged.values()].sort((a, b) => b.score - a.score).slice(0, MAX_POOL_SERVERS);
+    const csv = ['*vpn_servers', HEADER, ...sorted.map((s) => s.row), '*', ''].join('\n');
+    if (csv.length <= MAX_BYTES && sorted.length > 0) {
+      const keptIps = new Set(sorted.map((s) => s.row.split(',')[1]));
+      for (const ip of Object.keys(seen)) {
+        if (!keptIps.has(ip)) delete seen[ip];
+      }
+      return { csv, count: sorted.length, seen };
+    }
+  } catch {
+    // Fall back to the fresh snapshot if reading the previous pool fails.
+  }
+  return { ...snapshot, seen };
 }
 
 async function readFeed(url, expectedHash) {
@@ -136,10 +197,15 @@ export async function refresh(env) {
       failures.push(reason(inputs.length ? error : results[0].reason));
       continue;
     }
-    await env.RELAYS.put(KEY, snapshot.csv, {
+    const now = Date.now();
+    const pooled = await mergeRollingPool(env, snapshot, now);
+    await env.RELAYS.put(KEY, pooled.csv, {
       expirationTtl: TTL,
-      metadata: { updated: Date.now(), count: snapshot.count, via: 'direct' },
+      metadata: { updated: now, count: pooled.count, via: 'direct' },
     });
+    if (typeof env.RELAYS.get === 'function') {
+      await env.RELAYS.put(SEEN_KEY, JSON.stringify(pooled.seen), { expirationTtl: TTL });
+    }
     return;
   }
   let fallback;

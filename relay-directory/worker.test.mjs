@@ -108,3 +108,44 @@ test('verify mirror, keep source age and never overwrite a newer directory', asy
   await assert.rejects(refresh(env), (e) => e.failures[2] === 'Invalid mirror index');
   assert.equal(put.mock.callCount(), 1);
 });
+
+test('rolling pool accumulates recent relays across refreshes and prunes expired entries', async (t) => {
+  const store = new Map();
+  const env = {
+    RELAYS: {
+      async put(key, value, opts) {
+        store.set(key, { value, metadata: opts?.metadata });
+      },
+      async get(key, type) {
+        const entry = store.get(key);
+        if (!entry) return null;
+        return type === 'json' ? JSON.parse(entry.value) : entry.value;
+      },
+      async getWithMetadata(key) {
+        return store.get(key) || { value: null, metadata: null };
+      },
+    },
+  };
+  let run = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    run++;
+    if (run === 1) return new Response(header + '\n' + row('192.0.2.10', 5));
+    return new Response(header + '\n' + row('192.0.2.11', 10));
+  });
+  await refresh(env);
+  await refresh(env);
+  const combined = store.get('directory-v1');
+  assert.equal(combined.metadata.count, 2);
+  assert.match(combined.value, /192\.0\.2\.10/);
+  assert.match(combined.value, /192\.0\.2\.11/);
+
+  // Expire 192.0.2.10 beyond 2 hours and verify it is pruned on next refresh.
+  const seen = JSON.parse(store.get('pool-seen-v1').value);
+  seen['192.0.2.10'] = Date.now() - 3 * 3600 * 1000;
+  store.set('pool-seen-v1', { value: JSON.stringify(seen) });
+  await refresh(env);
+  const pruned = store.get('directory-v1');
+  assert.equal(pruned.metadata.count, 1);
+  assert.doesNotMatch(pruned.value, /192\.0\.2\.10/);
+  assert.match(pruned.value, /192\.0\.2\.11/);
+});
