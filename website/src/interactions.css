@@ -1,0 +1,160 @@
+/* Shared selection travels with focus or the current control. */
+:is(.gallery, .switches, .view-picker) button,
+.mast nav a {
+  position: relative;
+  isolation: isolate;
+}
+.selection {
+  transform-origin: left center;
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--radius);
+  background: #183d40;
+  box-shadow: inset 0 0 0 1px #39786e;
+}
+.mast nav .selection {
+  inset: 5px -12px;
+  border-radius: 999px;
+  background: linear-gradient(155deg, #c4fff528, #7de9e010 68%, #91ffda22);
+  box-shadow:
+    inset 0 1px 0 #ffffff40,
+    inset 0 0 0 1px #95f6eb28,
+    0 3px 8px #01070920;
+}
+.mast nav a:focus-visible,
+.mast nav a:hover {
+  color: var(--mint);
+}
+@media (max-width: 950px) {
+  .mast nav .selection {
+    inset: 4px -8px;
+  }
+}
+:is(.gallery, .switches, .view-picker) button:focus-visible {
+  outline-offset: 1px;
+}
+#root :focus-visible {
+  outline: 2px solid var(--mint);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  :is(.gallery, .switches, .view-picker) button[aria-pressed='false']:hover {
+    color: white;
+  }
+  .vl-countries button[aria-pressed='false']:hover,
+  .help-topics button:hover {
+    transform: translateY(-2px);
+  }
+  :is(.solid, .btn-primary, .vl-actions a) svg {
+    transition: transform 0.18s var(--ease);
+  }
+  :is(.solid, .btn-primary):hover svg {
+    transform: translateY(2px);
+  }
+  .vl-actions a:hover svg {
+    transform: translate(2px, -2px);
+  }
+}
+
+/* Keep native selection, including the OS picker on touch devices. */
+@supports (appearance: base-select) {
+  @media (pointer: fine) {
+    @media (min-width: 701px) {
+      #quick-download select {
+        width: 17rem;
+      }
+    }
+    :is(#quick-download, .packages) select,
+    :is(#quick-download, .packages) select::picker(select) {
+      appearance: base-select;
+    }
+    :is(#quick-download, .packages) select {
+      align-items: center;
+      text-align: left;
+    }
+    select::picker-icon {
+      color: var(--mint);
+      transition: transform 0.18s var(--ease);
+    }
+    select:open::picker-icon {
+      transform: rotate(180deg);
+    }
+    select::picker(select) {
+      color-scheme: dark;
+      background: #14212d;
+      color: #eff7ff;
+      border: 1px solid #384d5f;
+      padding: 6px;
+      margin-block: 6px;
+      border-radius: 16px;
+      box-shadow: 0 16px 40px #0005;
+      max-height: min(400px, 55dvh);
+      overflow: auto;
+    }
+    select option {
+      border-radius: 10px;
+      min-height: 44px;
+      padding: 8px 12px;
+      font-size: 14px;
+      gap: 10px;
+    }
+    select option:checked {
+      background: #193b3c;
+      color: var(--mint);
+    }
+    select option:is(:hover, :focus-visible) {
+      background: #274050;
+      color: white;
+    }
+    select option::checkmark {
+      order: 1;
+      margin-left: auto;
+      color: var(--mint);
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  select:open::picker(select) {
+    animation: vl-rise 0.16s var(--ease);
+  }
+  @supports (animation-timeline: view()) {
+    :is(
+      .stage-heading,
+      .comparison-header,
+      .features article,
+      .vl-map h2,
+      .flow > div,
+      .packages article,
+      .vl-source h2
+    ) {
+      animation: section-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90px;
+    }
+    @keyframes section-enter {
+      from {
+        opacity: 0.4;
+        translate: 0 18px;
+      }
+      to {
+        opacity: 1;
+        translate: 0 0;
+      }
+    }
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .vl-help details::details-content {
+      interpolate-size: allow-keywords;
+      height: 0;
+      overflow: clip;
+      transition:
+        height 0.22s var(--ease),
+        content-visibility 0.22s allow-discrete;
+    }
+    .vl-help details[open]::details-content {
+      height: auto;
+    }
+  }
+}

@@ -1,13 +1,13 @@
 const base = 'https://github.com/quntaniks/veilora/releases/download/latest/';
 
 export const downloads = [
-  { os: 'Windows', label: 'Windows x64 · Installer', file: 'Veilora-amd64-installer.exe' },
-  { os: 'Windows', label: 'Windows ARM64 · Installer', file: 'Veilora-arm64-installer.exe' },
-  { os: 'Windows', label: 'Windows x64 · Portable ZIP', file: 'Veilora_windows_amd64.zip' },
-  { os: 'Windows', label: 'Windows ARM64 · Portable ZIP', file: 'Veilora_windows_arm64.zip' },
-  { os: 'Android', label: 'Android · Universal APK', file: 'Veilora-android.apk' },
-  { os: 'Linux', label: 'Linux x64 · tar.gz', file: 'Veilora_linux_amd64.tar.gz' },
-  { os: 'Linux', label: 'Linux ARM64 · tar.gz', file: 'Veilora_linux_arm64.tar.gz' },
+  { os: 'Windows', label: 'Windows x64 \u00b7 Installer', file: 'Veilora-amd64-installer.exe' },
+  { os: 'Windows', label: 'Windows ARM64 \u00b7 Installer', file: 'Veilora-arm64-installer.exe' },
+  { os: 'Windows', label: 'Windows x64 \u00b7 Portable ZIP', file: 'Veilora_windows_amd64.zip' },
+  { os: 'Windows', label: 'Windows ARM64 \u00b7 Portable ZIP', file: 'Veilora_windows_arm64.zip' },
+  { os: 'Android', label: 'Android \u00b7 Universal APK', file: 'Veilora-android.apk' },
+  { os: 'Linux', label: 'Linux x64 \u00b7 tar.gz', file: 'Veilora_linux_amd64.tar.gz' },
+  { os: 'Linux', label: 'Linux ARM64 \u00b7 tar.gz', file: 'Veilora_linux_arm64.tar.gz' },
 ].map(item => ({ ...item, url: base + item.file }));
 
 export function preferredDownload(userAgent: string) {

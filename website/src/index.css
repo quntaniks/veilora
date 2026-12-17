@@ -1,307 +1,322 @@
+/* Shared type, spacing and interaction primitives */
 :root {
-  --font-apple: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "SF Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --night: #0e141b;
+  --mint: #63f5d4;
+  --ink: #101928;
+  --dim: #505e70;
+  --blue: #094fc3;
+  --sky: #96d3ff;
+  --line: #dce2e9;
+  --paper: #f6f8fa;
+  --grain: url('./assets/paper.svg');
+  --wash:
+    radial-gradient(ellipse at 0 40%, #d2e6ff85, transparent 48%),
+    radial-gradient(ellipse at 100% 70%, #e0ebff99, transparent 44%);
+  --control: #8995a5;
+  --gutter: 48px;
+  --section: 112px;
+  --panel: 20px;
+  --radius: 12px;
+  --height: 48px;
+  --ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  font-family: 'Geist Variable', system-ui, sans-serif;
+  color: var(--ink);
+  background: white;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
 }
-
-* {
+*,
+*::after,
+*::before {
   box-sizing: border-box;
+}
+* {
   margin: 0;
   padding: 0;
 }
-
-html, body, #root {
-  width: 100%;
-  min-height: 100vh;
-  background-color: #ffffff;
-  font-family: var(--font-apple);
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: optimizeLegibility;
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+}
+body {
+  line-height: 1.65;
+  letter-spacing: -0.012em;
+}
+main {
+  overflow: clip;
+  background: var(--night);
 }
 
-button, input, select, textarea, a {
-  font-family: inherit;
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+  line-height: 1.1;
+  font-weight: 560;
+  letter-spacing: -0.05em;
 }
-
-/* Responsive line-breaking for hero */
-@media (min-width: 820px) {
-  .responsive-br {
-    display: inline !important;
-  }
+h2 {
+  font-size: clamp(36px, 4vw, 56px);
 }
-
-/* Ensure VPN map heading stays on a single line on desktop/tablets */
-@media (min-width: 640px) {
-  .vpn-heading-single-line {
-    white-space: nowrap !important;
-  }
+h3 {
+  font-size: clamp(22px, 2vw, 28px);
+  letter-spacing: -0.032em;
+  line-height: 1.24;
 }
-
-/* Inline morph chip micro-interactions */
-.inline-morph-chip {
-  cursor: default;
-  user-select: none;
+em {
+  font-style: normal;
+  color: #495a70;
 }
-
-.inline-morph-chip:hover {
-  background-color: #e9ecef !important;
+p {
+  color: var(--dim);
+  text-wrap: pretty;
 }
-
-/* Universal Primary Button (Consistent across the entire site) */
-.btn-primary {
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button,
+select,
+input,
+summary {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+button,
+summary,
+select {
+  cursor: pointer;
+}
+button {
+  background: none;
+  border: 0;
+}
+svg {
+  flex-shrink: 0;
+}
+button,
+a,
+summary,
+select,
+input {
+  touch-action: manipulation;
+}
+button,
+a,
+summary {
+  transition:
+    transform 0.18s var(--ease),
+    opacity 0.18s var(--ease);
+}
+:focus-visible {
+  outline: 3px solid #105edb;
+  outline-offset: 4px;
+  box-shadow: 0 0 0 4px white;
+}
+button:active,
+a:active,
+summary:active {
+  transform: scale(0.98);
+}
+.vl-wrap {
+  width: min(1168px, 100% - 2 * var(--gutter));
+  margin-inline: auto;
+}
+.vl-kicker,
+.shield-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  line-height: 20px;
+  letter-spacing: 0.08em;
+  font-weight: 620;
+  text-transform: uppercase;
+}
+.vl-kicker::before {
+  content: '';
+  width: 24px;
+  height: 1px;
+  background: currentColor;
+}
+.vl-copy {
+  font-size: 18px;
+  line-height: 1.65;
+  max-width: 52ch;
+  margin: 24px auto 0;
+  text-wrap: balance;
+}
+.solid,
+.btn-primary,
+.vl-actions a,
+.vl-countries button,
+.vl-controls button,
+.vl-contributors {
   display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--height);
+  padding: 8px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-weight: 560;
+  font-size: 15px;
+  line-height: 1.4;
+  background: white;
+}
+.solid,
+.btn-primary,
+.vl-actions a:first-child {
+  background: var(--ink);
+  border-color: transparent;
+  color: white;
+}
+.btn-primary,
+.packages .suggested .solid {
+  background: var(--blue);
+}
+:is(
+    .solid,
+    .btn-primary,
+    .vl-actions a,
+    .vl-controls button,
+    .vl-contributors,
+    .view-picker button,
+    .features a
+  )
+  svg {
+  width: 18px;
+  height: 18px;
+}
+select,
+input[type='search'],
+.packages article > div {
+  min-width: 0;
+  max-width: 100%;
+  font-size: 16px;
+  height: var(--height);
+  border-radius: var(--radius);
+  padding-inline: 16px;
+  border: 1px solid var(--control);
+  background: white;
+  color: var(--ink);
+}
+input::placeholder {
+  color: var(--dim);
+}
+.switches,
+.view-picker {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  background: #edf1f5;
+  border-radius: 16px;
+  padding: 4px;
+}
+:is(.switches, .view-picker) button {
+  min-height: 44px;
+  padding: 8px 16px;
+  line-height: 1.3;
+  color: #495569;
+  font-size: 14px;
+  font-weight: 550;
+  border-radius: var(--radius);
+  display: flex;
   align-items: center;
   justify-content: center;
-  position: relative;
-  overflow: hidden;
-  height: 38px;
-  padding: 0 16px;
-  background-color: #000000;
-  color: #ffffff;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  text-decoration: none;
-  cursor: pointer;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   gap: 8px;
-  white-space: nowrap;
-  outline: none;
 }
-
-.btn-primary:hover {
-  background-color: rgba(0, 0, 0, 0.88);
-  box-shadow: 0 0 0 2px #000000, 0 0 0 4px rgba(0, 0, 0, 0.15);
-  transform: translateY(-1px);
+:is(.switches, .view-picker) button[aria-pressed='true'] {
+  color: var(--mint);
 }
-
-.btn-primary:active {
-  transform: translateY(0);
-}
-
-/* Sizes */
-.btn-primary-sm {
-  height: 32px;
-  padding: 0 12px;
-  font-size: 13px;
-  gap: 6px;
-}
-
-.btn-primary-lg {
-  height: 44px;
-  padding: 0 22px;
-  font-size: 15px;
-  border-radius: 10px;
-  gap: 10px;
-}
-
-/* Light sweep reflection effect */
-.btn-shine {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  margin-top: -64px;
-  height: 128px;
-  width: 36px;
-  transform: translateX(48px) rotate(15deg);
-  background-color: #ffffff;
-  opacity: 0.18;
-  transition: transform 0.9s cubic-bezier(0.16, 1, 0.3, 1);
-  pointer-events: none;
-}
-
-.btn-primary:hover .btn-shine {
-  transform: translateX(-320px) rotate(15deg);
-}
-
-/* Full-pill specular light reflection (moves left on hover, returns right on leave, identical to .btn-shine) */
-.pill-shine {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  margin-top: -64px;
-  height: 128px;
-  width: 42px;
-  transform: translateX(72px) rotate(15deg);
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(255, 255, 255, 0.55) 30%,
-    rgba(255, 255, 255, 0.85) 50%,
-    rgba(255, 255, 255, 0.55) 70%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  pointer-events: none;
-  z-index: 2;
-  transition: transform 1.2s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.resource-pill:hover .pill-shine,
-.inline-morph-chip:hover .pill-shine {
-  transform: translateX(-300px) rotate(15deg);
-}
-
-/* Ambient luminous pearlescent center glow when hovered */
-.pill-glow {
-  position: absolute;
-  inset: 0;
-  border-radius: 9999px;
-  background: radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 75%);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 1;
-  transition: opacity 0.4s ease;
-}
-
-.resource-pill:hover .pill-glow,
-.inline-morph-chip:hover .pill-glow {
-  opacity: 1;
-  animation: pill-glow-pulse 2.4s ease-in-out infinite;
-}
-
-@keyframes pill-glow-pulse {
-  0%, 100% {
-    opacity: 0.6;
+@media (hover: hover) {
+  :is(
+    .solid,
+    .btn-primary,
+    .vl-actions a,
+    .vl-contributors,
+    .vl-countries button,
+    .vl-controls button
+  ):hover {
+    transform: translateY(-2px);
   }
-  50% {
-    opacity: 1;
+  :is(
+    .solid,
+    .btn-primary,
+    .vl-actions a,
+    .vl-contributors,
+    .vl-countries button,
+    .vl-controls button
+  ):active {
+    transform: scale(0.98);
+  }
+  :is(.solid, .btn-primary, .vl-actions a:first-child):hover {
+    opacity: 0.9;
+  }
+  :is(.switches, .view-picker) button:hover,
+  .vl-help summary:hover,
+  .vl-footer a:hover,
+  .mast nav a:hover {
+    color: var(--blue);
+  }
+  select:hover,
+  input[type='search']:hover {
+    border-color: var(--ink);
   }
 }
-
-/* Star icon inside GitHub button */
-.uiverse-star-icon {
-  width: 16px;
-  height: 16px;
-  color: #6b7280;
-  fill: currentColor;
-  transition: color 0.3s ease, transform 0.2s ease;
-}
-
-.btn-primary:hover .uiverse-star-icon {
-  color: #fde047;
-  fill: #fde047;
-  transform: scale(1.1);
-}
-
-.uiverse-counter {
-  display: inline-flex;
-  align-items: center;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.05em;
-  font-weight: 600;
-  color: #ffffff;
-}
-
-/* MagicUI & Layout Utilities */
-.pointer-events-none { pointer-events: none !important; }
-.pointer-events-auto { pointer-events: auto !important; }
-.relative { position: relative; }
-.absolute { position: absolute; }
-.fixed { position: fixed !important; }
-.inset-0 { top: 0; right: 0; bottom: 0; left: 0; }
-.inset-x-0 { left: 0; right: 0; }
-.inset-y-0 { top: 0; bottom: 0; }
-.top-0 { top: 0; }
-.bottom-0 { bottom: 0; }
-.left-0 { left: 0; }
-.right-0 { right: 0; }
-.z-10 { z-index: 10; }
-.z-20 { z-index: 20; }
-.z-30 { z-index: 30; }
-.z-40 { z-index: 40; }
-.z-50 { z-index: 50; }
-
-/* Breathing aura pulse (circle grows and becomes small like Proton VPN) */
-@keyframes vpn-aura-breathe {
-  0%, 100% {
-    transform: scale(0.82);
-    opacity: 0.55;
-  }
-  50% {
-    transform: scale(1.28);
-    opacity: 0.95;
-  }
-}
-
-.vpn-aura-breathe {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: vpn-aura-breathe 2.6s ease-in-out infinite;
-}
-
-/* Animated Lock & Unlock Keyframes */
-@keyframes vpn-lock-snap {
-  0% {
-    transform: scale(0.65) rotate(-12deg);
-    opacity: 0.5;
-  }
-  60% {
-    transform: scale(1.18) rotate(3deg);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
-    opacity: 1;
-  }
-}
-
-.vpn-lock-bounce {
-  animation: vpn-lock-snap 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes vpn-unlock-pop {
-  0% {
-    transform: scale(0.65) rotate(12deg);
-    opacity: 0.5;
-  }
-  60% {
-    transform: scale(1.18) rotate(-3deg);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
-    opacity: 1;
-  }
-}
-
-.vpn-unlock-tilt {
-  animation: vpn-unlock-pop 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-/* VPN Interactive Map Keyframes */
-@keyframes vpn-beacon-pulse {
-  0% {
-    transform: scale(0.85);
-    opacity: 0.75;
-  }
-  60% {
-    opacity: 0.3;
-  }
-  100% {
-    transform: scale(2.6);
+@keyframes vl-rise {
+  from {
+    transform: translateY(8px);
     opacity: 0;
   }
 }
-
-.vpn-beacon-radar {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: vpn-beacon-pulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+@media (max-width: 1080px) {
+  :root {
+    --section: 88px;
+    --gutter: 32px;
+  }
 }
-
-.vpn-beacon-radar-delayed {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: vpn-beacon-pulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite 0.8s;
+@media (max-width: 760px) {
+  :root {
+    --section: 72px;
+    --gutter: 24px;
+    --panel: 16px;
+  }
+  html {
+    scroll-padding-top: 80px;
+  }
+  :is(.switches, .view-picker) button {
+    padding-inline: 12px;
+  }
+  .vl-copy {
+    font-size: 16px;
+  }
 }
-
-@keyframes vpn-dash {
-  from { stroke-dashoffset: 40; }
-  to { stroke-dashoffset: 0; }
+@media (max-width: 400px) {
+  :root {
+    --gutter: 16px;
+    --section: 64px;
+  }
+  :is(.switches, .view-picker) button {
+    padding-inline: 8px;
+    font-size: 13px;
+    gap: 4px;
+  }
 }
-
-.vpn-animated-beam {
-  stroke-dasharray: 6 5;
-  animation: vpn-dash 1.2s linear infinite;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  #root *,
+  #root *::before,
+  #root *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .vl-packet {
+    display: none;
+  }
 }

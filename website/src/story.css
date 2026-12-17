@@ -1,0 +1,338 @@
+/* Shared midnight palette and product tour surfaces. */
+main > .vl-story {
+  background: var(--night);
+}
+.vl-story h2 {
+  font-size: clamp(36px, 4.8vw, 68px);
+  font-weight: 510;
+  letter-spacing: -0.055em;
+}
+.vl-story #ad-blocker {
+  background: radial-gradient(ellipse at 50% 60%, #173349, transparent 74%);
+  padding-bottom: 0;
+}
+.mast,
+.intro,
+main > .vl-story {
+  --ink: #f7faff;
+  --dim: #b2c0ce;
+  --line: #ffffff20;
+  --blue: var(--mint);
+  --paper: #121b25;
+  color: var(--ink);
+}
+.vl-story em {
+  color: #a8bbcc;
+}
+.demo-stage {
+  padding-block: var(--section);
+  background: radial-gradient(ellipse at 50% 70%, #19344b70, transparent 72%);
+}
+.stage-heading {
+  text-align: center;
+  margin-bottom: 48px;
+}
+.stage-heading p {
+  margin-top: 20px;
+}
+.demo-stage .features {
+  gap: 16px;
+}
+.demo-stage article {
+  background: radial-gradient(ellipse at 90% 105%, #25415a66, transparent 75%), #18212c;
+  border-color: #ffffff14;
+}
+.demo-stage .history {
+  background: radial-gradient(ellipse at 70% 110%, #144578, transparent 72%), #16202d;
+}
+.demo-stage .relay-demo {
+  background: radial-gradient(ellipse at 50% 100%, #144154, transparent 86%), #17212c;
+}
+.demo-stage .relay-land {
+  opacity: 0.64;
+}
+#opensource .vl-source h2 {
+  max-width: 16ch;
+  margin-inline: auto;
+}
+.demo-stage .request span {
+  color: #88f8d9;
+  background: #173f39;
+}
+.demo-stage .request .blocked {
+  color: #ffb0a8;
+  background: #442b30;
+}
+.demo-stage .request-path {
+  color: #518a88;
+}
+.demo-stage .request-path[data-stop='true'] {
+  color: #91575c;
+}
+.demo-stage .request-path[data-stop='true'] i {
+  background: #ff9689;
+}
+.demo-stage [aria-checked='true'] i:after {
+  background: #092a28;
+}
+.demo-stage .relay-picker,
+.demo-stage .switches {
+  background: #0e161ff5;
+  border: 1px solid var(--line);
+}
+.demo-stage .relay-picker button:hover {
+  background: #22374b;
+}
+.demo-stage .favorite[aria-pressed='true'] svg {
+  color: #ffd482;
+}
+.demo-stage .switches button {
+  color: var(--dim);
+}
+.demo-stage .switches [aria-pressed='true'] {
+  color: var(--mint);
+}
+.demo-stage .tunnel span {
+  background: #14353a;
+  border-color: #286061;
+}
+.demo-stage .tunnel div {
+  color: #4b727c;
+}
+.demo-stage .platform-list svg {
+  background: #f0f6fa;
+  padding: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+/* Ad Shield comparison */
+#ad-blocker .compare {
+  padding-bottom: 0;
+  border-top: 1px solid var(--line);
+}
+.shield-label,
+.vl-story .vl-kicker {
+  color: var(--mint);
+}
+.compare .view-picker,
+.compare .chrome {
+  background: #1c2a39;
+}
+.compare .view-picker button {
+  color: var(--dim);
+}
+.compare .view-picker button[aria-pressed='true'] {
+  color: var(--mint);
+}
+.compare .chrome span {
+  background: #101a25;
+  color: #c5d4df;
+}
+.compare .browser {
+  background: #1c2a39;
+  box-shadow: 0 24px 48px -28px #0009;
+}
+.compare .split > span svg {
+  color: #092720;
+  background: var(--mint);
+}
+.compare .split > span:before {
+  background: var(--mint);
+}
+#about .apk {
+  color: #092720;
+  background: var(--mint);
+}
+#about .vl-modes button[aria-expanded='true'] {
+  color: var(--mint);
+}
+/* Android interlude */
+#about,
+#protocols {
+  position: relative;
+  width: min(1480px, 100% - 32px);
+  margin: auto;
+  border-radius: clamp(20px, 3vw, 44px);
+  overflow: clip;
+  background: linear-gradient(115deg, #172534f7, #142d36ec), var(--grain), var(--night);
+  border: 1px solid var(--line);
+}
+#about .vl-showcase {
+  border: none;
+}
+#about {
+  background:
+    radial-gradient(ellipse at 73% 46%, #194949 0%, transparent 44%),
+    linear-gradient(115deg, #111c29ef, #0d1a24f7), var(--grain), var(--night);
+}
+.signal-wave {
+  position: absolute;
+  width: 175%;
+  color: #82ffe0;
+  z-index: -1;
+  pointer-events: none;
+  mask-image: linear-gradient(90deg, transparent 14%, black 37%, black 87%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .signal-wave {
+    animation: drift 10s ease-in-out infinite alternate;
+  }
+  .vl-phone {
+    animation: levitate 6s ease-in-out infinite;
+  }
+  .vl-phone:is(:hover, :focus-within) {
+    animation-play-state: paused;
+  }
+  @keyframes levitate {
+    50% {
+      translate: 0 -8px;
+    }
+  }
+  @keyframes drift {
+    from {
+      transform: translateY(-6%) rotate(-3deg);
+    }
+    to {
+      transform: translateY(6%) rotate(3deg);
+    }
+  }
+}
+.vl-map .vl-atlas {
+  border: 1px solid var(--line);
+  background: radial-gradient(ellipse at 68% 30%, #183b4a, #131d29 72%);
+}
+.vl-map .vl-countries button,
+.packages article,
+#opensource .vl-contributors,
+#opensource .vl-actions a {
+  background: #18222e;
+  color: var(--ink);
+}
+.vl-map .vl-countries [aria-pressed='true'] {
+  background: #143731;
+  color: var(--mint);
+  border-color: #46c8ae;
+}
+.vl-map .vl-controls button:last-child {
+  background: var(--mint);
+}
+.vl-story .privacy {
+  background: none;
+  padding-top: 0;
+}
+.privacy .flow span {
+  color: var(--mint);
+}
+.privacy .flow > div:has(> svg):after {
+  background: linear-gradient(90deg, #55cfb3, #465567);
+}
+.packages {
+  border-top: 1px solid var(--line);
+}
+.packages article {
+  position: relative;
+}
+.packages article.suggested {
+  border-color: #68e4cb;
+  background: radial-gradient(ellipse at 50% 0%, #204946, transparent 82%), #16242c;
+}
+.platform-match {
+  position: absolute;
+  top: 0;
+  transform: translateY(-50%);
+  background: var(--mint);
+  color: #072322;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 4px 16px;
+  border-radius: 24px;
+}
+.packages select {
+  background: #111a24;
+  border-color: #64768a;
+  color-scheme: dark;
+}
+.packages article > svg {
+  background: #f1f6fc;
+  padding: 7px;
+  box-sizing: content-box;
+  border-radius: 14px;
+}
+.packages .solid {
+  color: #121d28;
+  background: #eef5fa;
+}
+.packages .suggested .solid,
+#opensource .vl-actions a:first-child {
+  background: var(--mint);
+  color: #092720;
+}
+#protocols {
+  background: radial-gradient(ellipse at 0 0, #193441, transparent 56%), #151f2a;
+}
+.vl-help input {
+  color-scheme: dark;
+  background: #0e1822;
+  border-color: #516476;
+}
+.vl-help details[open] summary {
+  color: var(--mint);
+}
+.help-topics {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.help-topics button {
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding-inline: 14px;
+  font-size: 14px;
+  color: #c8d8e5;
+}
+@media (max-width: 410px) {
+  .help-topics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.help-topics button:is(:hover, [aria-pressed='true']) {
+  background: #143731;
+  color: var(--mint);
+  border-color: #46c8ae;
+}
+#opensource {
+  background: radial-gradient(ellipse at 50% 33%, #143439, transparent 53%);
+}
+#opensource .vl-branches {
+  color: #3f6571;
+}
+#opensource .watermark {
+  color: #192632;
+}
+@media (max-width: 760px) {
+  #about,
+  #protocols {
+    width: calc(100% - 16px);
+  }
+  .stage-heading {
+    margin-bottom: 32px;
+  }
+  .packages > div {
+    gap: 28px;
+  }
+  #about .vl-phone {
+    width: min(232px, 72%);
+  }
+  .packages > div {
+    margin-top: 48px;
+  }
+  .signal-wave {
+    width: 210%;
+    mask: none;
+  }
+}

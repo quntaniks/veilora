@@ -25,7 +25,6 @@ export const Button: React.FC<ButtonProps> = ({
 
   const content = (
     <>
-      <span className="btn-shine" aria-hidden="true" />
       {icon && <span style={{ display: 'inline-flex', alignItems: 'center' }}>{icon}</span>}
       {children}
     </>

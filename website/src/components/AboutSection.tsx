@@ -1,98 +1,92 @@
-import React from 'react';
+import { releases, type Release } from './Downloads';
+import { downloads } from '../config';
+import { useState } from 'react';
+import { ChevronRight, Globe2, ListFilter, ShieldCheck } from 'lucide-react';
+import { AppCapture } from './AppCapture';
+const modes = [
+  {
+    title: 'VPN tunnel',
+    screen: 'tunnel',
+    icon: Globe2,
+    copy: 'Pick a relay or let Veilora choose one. Check your connection time and transfer speeds in the same view.',
+  },
+  {
+    title: 'Ad Shield',
+    screen: 'blocker',
+    icon: ShieldCheck,
+    copy: 'Block requests to unwanted domains with filter lists. On Android, switch to the standalone DNS blocker when you’re off the VPN.',
+  },
+  {
+    title: 'Your servers',
+    screen: 'servers',
+    icon: ListFilter,
+    copy: 'Save favorite locations or import a compatible OpenVPN profile on Android to connect to your own server.',
+  },
+];
 
-interface PillProps {
-  type: 'veilora' | 'zen';
-}
-
-export const Pill: React.FC<PillProps> = ({ type }) => {
-  const isVeilora = type === 'veilora';
-
+function Handset({ mode }: { mode: number }) {
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '6px',
-        backgroundColor: '#E5E5EA',
-        borderRadius: '9999px',
-        padding: '2px 10px 2px 2px',
-        verticalAlign: 'baseline',
-        margin: '0 3px',
-        position: 'relative',
-        top: '1px',
-        lineHeight: 1,
-        userSelect: 'none',
-      }}
-    >
-      <span
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          width: '22px',
-          height: '22px',
-          borderRadius: '50%',
-          backgroundColor: '#ffffff',
-          boxShadow: '0 1px 2px rgba(0, 0, 0, 0.08)',
-          flexShrink: 0,
-        }}
+    <div className="vl-art">
+      <svg
+        className="signal-wave"
+        aria-hidden="true"
+        viewBox="0 0 1200 540"
+        fill="none"
+        stroke="currentColor"
+        strokeLinecap="round"
       >
-        <img
-          src={isVeilora ? './veilora.png' : './logos/zen.png'}
-          alt={isVeilora ? 'Veilora' : 'Zen'}
-          style={{ width: '14px', height: '14px', objectFit: 'contain' }}
-        />
-      </span>
-      <span
-        style={{
-          fontWeight: 600,
-          color: '#1c1c1e',
-          fontSize: '0.88em',
-          letterSpacing: '-0.01em',
-          whiteSpace: 'nowrap',
-        }}
-      >
-        {isVeilora ? 'Veilora' : 'Zen'}
-      </span>
-    </span>
+        {Array.from({ length: 68 }, (_, i) => (
+          <path
+            key={i}
+            d={`M-20 ${390 + i * 1.5} C280 ${-40 + i * 8} 410 ${410 + i * 2} 660 ${330 - i} S980 ${10 + i * 6} 1240 ${135 + i * 2}`}
+            strokeDasharray={`0.2 ${4 + ((i * 7) % 9)}`}
+            strokeDashoffset={i * 3.6}
+            strokeWidth={i % 5 === 0 ? 1.9 : 1.2}
+            opacity={0.18 + 0.55 * Math.sin((i * Math.PI) / 68)}
+          />
+        ))}
+      </svg>
+      <div className="vl-phone" data-mode={mode}>
+        <AppCapture phone screen={modes[mode].screen} label={'Veilora mobile · ' + modes[mode].title} />
+      </div>
+    </div>
   );
-};
-
-export const AboutSection: React.FC = () => {
+}
+export function AboutSection({ release }: { release?: Release }) {
+  const apk = downloads.find((d) => d.os === 'Android')!;
+  const missing = release && !release.assets.some((a) => a.name === apk.file);
+  const [mode, setMode] = useState(0);
   return (
-    <section
-      style={{
-        width: '100%',
-        maxWidth: '820px',
-        margin: '0 auto 80px',
-        padding: '0 20px',
-        textAlign: 'center',
-        boxSizing: 'border-box',
-      }}
-    >
-      <h2
-        style={{
-          fontSize: 'clamp(24px, 3.2vw, 36px)',
-          fontWeight: 600,
-          letterSpacing: '-0.025em',
-          color: '#0f172a',
-          lineHeight: 1.25,
-          marginBottom: '16px',
-        }}
-      >
-        System-wide blocking. Zero telemetry.
-      </h2>
-      <p
-        style={{
-          fontSize: 'clamp(15px, 1.8vw, 17px)',
-          lineHeight: 1.65,
-          color: '#6e6e73',
-          letterSpacing: '-0.01em',
-          margin: 0,
-        }}
-      >
-        <Pill type="veilora" /> neutralizes ads, trackers, and malicious domains directly at the local proxy and DNS layer before network requests ever reach your browsers or desktop applications. Built upon the high-performance core of <Pill type="zen" />, it pairs transparent request inspection with integrated encrypted VPN tunneling for complete privacy.
-      </p>
+    <section className="vl-showcase vl-wrap" aria-labelledby="vl-about-heading">
+      <div>
+        <p className="vl-kicker">Android app preview</p>
+        <h2 id="vl-about-heading">
+          Privacy in <br />
+          <em>your pocket.</em>
+        </h2>
+        <div className="vl-modes">
+          {modes.map(({ icon: Icon, title, copy }, i) => (
+            <div key={title}>
+              <button
+                aria-expanded={i === mode}
+                aria-controls={`vl-mode-${i}`}
+                onClick={() => setMode(i)}
+              >
+                <Icon size={21} />
+                {title}
+                <ChevronRight size={18} />
+              </button>
+              <p id={`vl-mode-${i}`} hidden={mode !== i}>
+                {copy}
+              </p>
+            </div>
+          ))}
+        </div>
+        <a className="solid apk" href={missing ? releases : apk.url}>
+          {missing ? 'Check Android releases ↗' : 'Download Android APK ↓'}
+        </a>
+      </div>
+      <Handset mode={mode} />
     </section>
   );
-};
+}

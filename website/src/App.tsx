@@ -1,243 +1,182 @@
-import React, { useEffect, useState } from 'react';
-import { TextMorph } from 'torph/react';
-import { Button } from './components/Button';
+import { useEffect, useState } from 'react';
+import { ArrowDown, Menu, X } from 'lucide-react';
+import { SITE_CONFIG } from './config';
+import { RelayArtwork } from './components/RelayArtwork';
 import { MorphHero } from './components/MorphHero';
-import { SafariDemo } from './components/SafariDemo';
 import { AboutSection } from './components/AboutSection';
 import { VpnMapSection } from './components/VpnMapSection';
-import { VpnFeatureSection } from './components/VpnFeatureSection';
 import { OpenSourceSection } from './components/OpenSourceSection';
-import { Footer } from './components/Footer';
-import { FlickeringGrid } from '@/registry/magicui/flickering-grid';
-import { ProgressiveBlur } from '@/registry/magicui/progressive-blur';
+import { Product, Comparison, Features, Privacy } from './components/Product';
+import { Downloads, useRelease } from './components/Downloads';
+import '@fontsource-variable/geist/index.css';
+import './showcase.css';
+import './landing.css';
+import './features.css';
+import './story.css';
+import './interactions.css';
+import { Selection } from './components/Selection';
 
-export const App: React.FC = () => {
-  const [stars, setStars] = useState<number>(0);
-
+const links = [
+  ['ad-blocker', 'Features'],
+  ['about', 'Android'],
+  ['exit-nodes', 'VPN network'],
+  ['privacy', 'Privacy'],
+];
+function Navigation() {
+  const [open, setOpen] = useState(false);
   useEffect(() => {
-    fetch('https://api.github.com/repos/quntaniks/veilora')
-      .then(res => res.json())
-      .then(data => {
-        if (typeof data?.stargazers_count === 'number') {
-          setStars(data.stargazers_count);
-        } else {
-          setStars(6);
-        }
-      })
-      .catch(() => {
-        setStars(6);
-      });
+    if (!open) return;
+    const desktop = window.matchMedia('(min-width: 951px)');
+    const close = () => setOpen(false);
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest('.mast')) close();
+    };
+    desktop.addEventListener('change', close);
+    document.addEventListener('pointerdown', outside);
+    return () => {
+      desktop.removeEventListener('change', close);
+      document.removeEventListener('pointerdown', outside);
+    };
+  }, [open]);
+  const [preview, setPreview] = useState('');
+  function closeMenu() {
+    setPreview('');
+    setOpen(false);
+  }
+  const [active, setActive] = useState('');
+  useEffect(() => {
+    const sections = links.map(([id]) => document.getElementById(id)!);
+    function scroll() {
+      const current = sections.filter((el) => el.getBoundingClientRect().top <= 145).pop();
+      const bottom = current?.id === 'ad-blocker' ? document.getElementById('features') : current;
+      setActive(current && bottom && bottom.getBoundingClientRect().bottom > 105 ? current.id : '');
+    }
+    scroll();
+    window.addEventListener('scroll', scroll, { passive: true });
+    return () => window.removeEventListener('scroll', scroll);
   }, []);
-
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#ffffff', width: '100%', display: 'flex', flexDirection: 'column' }}>
-      {/* Minimal & Professional Navbar */}
-      <header
-        style={{
-          width: '100%',
-          backgroundColor: '#ffffff',
-          position: 'sticky',
-          top: 0,
-          zIndex: 50,
-        }}
-      >
-        <div
-          style={{
-            maxWidth: '1280px',
-            margin: '0 auto',
-            padding: '16px 28px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
+    <header
+      className="mast"
+      onKeyDown={(e) => {
+        if (open && e.key === 'Escape') {
+          setOpen(false);
+          document.getElementById('menu-btn')?.focus();
+        }
+      }}
+      onBlur={(e) => {
+        if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
+      <div className="vl-wrap">
+        <a className="vl-brand" href="#" onClick={closeMenu}>
+          <img src="./veilora.png" alt="" width="32" />
+          Veilora
+        </a>
+        <button
+          id="menu-btn"
+          aria-label="Toggle navigation"
+          aria-expanded={open}
+          aria-controls="links"
+          onClick={() => {
+            setPreview('');
+            setOpen(!open);
           }}
         >
-          {/* Left Side: Product Logo & Title */}
+          {open ? <X /> : <Menu />}
+        </button>
+        <nav
+          onPointerLeave={() => setPreview('')}
+          onBlur={(e) => {
+            setPreview('');
+            if (
+              e.relatedTarget &&
+              !e.currentTarget.contains(e.relatedTarget) &&
+              e.relatedTarget.id !== 'menu-btn'
+            )
+              setOpen(false);
+          }}
+          aria-label="Main navigation"
+          id="links"
+          className={open ? 'expanded' : ''}
+        >
+          {links.map(([id, name]) => (
+            <a
+              key={id}
+              onPointerEnter={(e) => {
+                if (e.pointerType === 'mouse') setPreview(id);
+              }}
+              onFocus={() => setPreview(id)}
+              aria-current={active === id ? 'location' : undefined}
+              href={'#' + id}
+              onClick={closeMenu}
+            >
+              {(preview || active) === id && <Selection />}
+              {name}
+            </a>
+          ))}
           <a
-            href="#"
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: '12px',
-              textDecoration: 'none',
-              color: 'inherit',
-            }}
+            href={SITE_CONFIG.githubUrl}
+            onPointerEnter={() => setPreview('github')}
+            onFocus={() => setPreview('github')}
           >
-            <img
-              src="./veilora.png"
-              alt="Veilora Logo"
-              style={{
-                width: '36px',
-                height: '36px',
-                objectFit: 'contain',
-              }}
-            />
-            <span
-              style={{
-                fontSize: '22px',
-                fontWeight: 700,
-                letterSpacing: '-0.02em',
-                color: '#0f172a',
-              }}
-            >
-              Veilora
-            </span>
+            {preview === 'github' && <Selection />}GitHub ↗
           </a>
+        </nav>
+        <a className="solid" href="#downloads" onClick={closeMenu}>
+          Download <ArrowDown size={15} />
+        </a>
+      </div>
+    </header>
+  );
+}
 
-          {/* Right Side: Universal Primary Button for GitHub */}
-          <Button
-            href="https://github.com/quntaniks/veilora"
-            target="_blank"
-            icon={
-              <svg
-                style={{ width: '16px', height: '16px', fill: 'currentColor' }}
-                viewBox="0 0 438.549 438.549"
-              >
-                <path d="M409.132 114.573c-19.608-33.596-46.205-60.194-79.798-79.8-33.598-19.607-70.277-29.408-110.063-29.408-39.781 0-76.472 9.804-110.063 29.408-33.596 19.605-60.192 46.204-79.8 79.8C9.803 148.168 0 184.854 0 224.63c0 47.78 13.94 90.745 41.827 128.906 27.884 38.164 63.906 64.572 108.063 79.227 5.14.954 8.945.283 11.419-1.996 2.475-2.282 3.711-5.14 3.711-8.562 0-.571-.049-5.708-.144-15.417a2549.81 2549.81 0 01-.144-25.406l-6.567 1.136c-4.187.767-9.469 1.092-15.846 1-6.374-.089-12.991-.757-19.842-1.999-6.854-1.231-13.229-4.086-19.13-8.559-5.898-4.473-10.085-10.328-12.56-17.556l-2.855-6.57c-1.903-4.374-4.899-9.233-8.992-14.559-4.093-5.331-8.232-8.945-12.419-10.848l-1.999-1.431c-1.332-.951-2.568-2.098-3.711-3.429-1.142-1.331-1.997-2.663-2.568-3.997-.572-1.335-.098-2.43 1.427-3.289 1.525-.859 4.281-1.276 8.28-1.276l5.708.853c3.807.763 8.516 3.042 14.133 6.851 5.614 3.806 10.229 8.754 13.846 14.842 4.38 7.806 9.657 13.754 15.846 17.847 6.184 4.093 12.419 6.136 18.699 6.136 6.28 0 11.704-.476 16.274-1.423 4.565-.952 8.848-2.383 12.847-4.285 1.713-12.758 6.377-22.559 13.988-29.41-10.848-1.14-20.601-2.857-29.264-5.14-8.658-2.286-17.605-5.996-26.835-11.14-9.235-5.137-16.896-11.516-22.985-19.126-6.09-7.614-11.088-17.61-14.987-29.979-3.901-12.374-5.852-26.648-5.852-42.826 0-23.035 7.52-42.637 22.557-58.817-7.044-17.318-6.379-36.732 1.997-58.24 5.52-1.715 13.706-.428 24.554 3.853 10.85 4.283 18.794 7.952 23.84 10.994 5.046 3.041 9.089 5.618 12.135 7.708 17.705-4.947 35.976-7.421 54.818-7.421s37.117 2.474 54.823 7.421l10.849-6.849c7.419-4.57 16.18-8.758 26.262-12.565 10.088-3.805 17.802-4.853 23.134-3.138 8.562 21.509 9.325 40.922 2.279 58.24 15.036 16.18 22.559 35.787 22.559 58.817 0 16.178-1.958 30.497-5.853 42.966-3.9 12.471-8.941 22.457-15.125 29.979-6.191 7.521-13.901 13.85-23.131 18.986-9.232 5.14-18.182 8.85-26.84 11.136-8.662 2.286-18.415 4.004-29.263 5.146 9.894 8.562 14.842 22.077 14.842 40.539v60.237c0 3.422 1.19 6.279 3.572 8.562 2.379 2.279 6.136 2.95 11.276 1.995 44.163-14.653 80.185-41.062 108.068-79.226 27.88-38.161 41.825-81.126 41.825-128.906-.01-39.771-9.818-76.454-29.414-110.049z" />
-              </svg>
-            }
-          >
-            <span>Star on GitHub</span>
-            <div
-              style={{
-                marginLeft: '8px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '4px',
-                fontSize: '14px',
-              }}
-            >
-              <svg
-                className="uiverse-star-icon"
-                aria-hidden="true"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  clipRule="evenodd"
-                  fillRule="evenodd"
-                  d="M10.788 3.21c.448-1.077 1.976-1.077 2.424 0l2.082 5.006 5.404.434c1.164.093 1.636 1.545.749 2.305l-4.117 3.527 1.257 5.273c.271 1.136-.964 2.033-1.96 1.425L12 18.354 7.373 21.18c-.996.608-2.231-.29-1.96-1.425l1.257-5.273-4.117-3.527c-.887-.76-.415-2.212.749-2.305l5.404-.434 2.082-5.005Z"
-                />
-              </svg>
-
-              <span className="uiverse-counter">
-                <TextMorph numbers ease={{ stiffness: 220, damping: 22 }}>
-                  {stars.toString()}
-                </TextMorph>
-              </span>
-            </div>
-          </Button>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', width: '100%' }}>
-        {/* Unified Hero Stage: Hero Typography + Safari Mockup resting on FlickeringGrid */}
-        <section
-          style={{
-            position: 'relative',
-            width: '100%',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-          }}
-        >
-          {/* FlickeringGrid Background spanning the entire Stage */}
-          <div
-            style={{
-              position: 'absolute',
-              inset: 0,
-              zIndex: 0,
-              pointerEvents: 'none',
-              overflow: 'hidden',
-            }}
-          >
-            <FlickeringGrid
-              className="absolute inset-0 z-0 [mask-image:radial-gradient(ellipse_940px_440px_at_50%_230px,transparent_28%,rgba(0,0,0,0.65)_60%,transparent_100%)]"
-              squareSize={4}
-              gridGap={6}
-              color="#60A5FA"
-              maxOpacity={0.45}
-              flickerChance={0.1}
-              hoverRadius={85}
-              style={{
-                position: 'absolute',
-                inset: 0,
-                width: '100%',
-                height: '100%',
-                maskImage:
-                  'radial-gradient(ellipse 940px 440px at 50% 230px, transparent 28%, rgba(0, 0, 0, 0.65) 60%, transparent 100%)',
-                WebkitMaskImage:
-                  'radial-gradient(ellipse 940px 440px at 50% 230px, transparent 28%, rgba(0, 0, 0, 0.65) 60%, transparent 100%)',
-              }}
-            />
-
-            {/* Top Gradient Fade: Smooth 80px transition into navbar */}
-            <div
-              style={{
-                position: 'absolute',
-                top: 0,
-                left: 0,
-                right: 0,
-                height: '80px',
-                background: 'linear-gradient(to bottom, #ffffff 20%, rgba(255, 255, 255, 0) 100%)',
-                pointerEvents: 'none',
-              }}
-            />
-
-            {/* Bottom Gradient Fade: Progressive 140px fade under Safari mockup */}
-            <div
-              style={{
-                position: 'absolute',
-                bottom: 0,
-                left: 0,
-                right: 0,
-                height: '140px',
-                background: 'linear-gradient(to top, #ffffff 25%, rgba(255, 255, 255, 0) 100%)',
-                pointerEvents: 'none',
-              }}
-            />
+export function App() {
+  const release = useRelease();
+  useEffect(() => {
+    // React mounts the sections after the browser's first fragment lookup.
+    const target = document.getElementById(window.location.hash.slice(1));
+    if (target) target.scrollIntoView({ behavior: 'instant' });
+  }, []);
+  return (
+    <>
+      <Navigation />
+      <main>
+        <section className="intro">
+          <div className="hero-frame">
+            <RelayArtwork />
+            <MorphHero release={release} />
           </div>
-
-          {/* Stage Foreground Content */}
-          <div
-            style={{
-              position: 'relative',
-              zIndex: 1,
-              width: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              alignItems: 'center',
-            }}
-          >
-            <MorphHero />
-            <div id="ad-blocker" style={{ width: '100%', display: 'flex', justifyContent: 'center' }}>
-              <SafariDemo />
-            </div>
-          </div>
+          <Product />
         </section>
-
-        <div id="about" style={{ width: '100%' }}>
-          <AboutSection />
-        </div>
-        <div id="exit-nodes" style={{ width: '100%' }}>
-          <VpnMapSection />
-        </div>
-        <div id="protocols" style={{ width: '100%' }}>
-          <VpnFeatureSection />
-        </div>
-
-        {/* Open Source Section with Continuous FlickeringGrid through Footer */}
-        <div id="opensource" style={{ width: '100%' }}>
-          <OpenSourceSection />
+        <div className="vl-story">
+          <div id="ad-blocker">
+            <Comparison />
+          </div>
+          <div className="demo-stage">
+            <div className="vl-wrap stage-heading">
+              <h2>
+                What gets through.
+                <br />
+                <em>Where it goes.</em>
+              </h2>
+              <p>Try the controls here. Your device settings stay the same.</p>
+            </div>
+            <Features />
+          </div>
+          <div id="about">
+            <AboutSection release={release} />
+          </div>
+          <div id="exit-nodes">
+            <VpnMapSection />
+          </div>
+          <Privacy />
+          <Downloads release={release} />
+          <div id="opensource">
+            <OpenSourceSection version={release?.name} />
+          </div>
         </div>
       </main>
-
-      {/* Progressive Blur at the bottom of the webpage for smooth scrolling fade */}
-      <ProgressiveBlur
-        position="bottom"
-        height="120px"
-        className="fixed bottom-0 left-0 right-0 z-40 pointer-events-none"
-      />
-    </div>
+    </>
   );
-};
+}
