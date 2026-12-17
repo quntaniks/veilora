@@ -4,8 +4,8 @@
 <p align="center"><a href="#downloads">Downloads</a> · <a href="#interface">Screenshots</a> · <a href="#getting-started">Get started</a> · <a href="docs/VALIDATION.md">Validation</a> · <a href="PRIVACY_POLICY.md">Privacy</a> · <a href="LICENSE">MIT license</a></p>
 
 <p align="center">
-  <a href="website/public/screens/network.png"><img src="website/public/screens/network.png" width="980" alt="Veilora desktop VPN tab with Japan connected, searchable relays, latency, speed and favorite controls" /></a>
-  <br /><sub>Desktop VPN tab · Sample relay data</sub>
+  <a href="website/public/screens/overview.png"><img src="website/public/screens/overview.png" width="980" alt="Veilora desktop Overview dashboard with interactive 3D globe, relay list, route preview and Ad Shield controls" /></a>
+  <br /><sub>Desktop Overview · Sample relay data</sub>
 </p>
 
 Choose a relay, save favorites and see your connection status in Veilora. The desktop app builds on [Zen](https://github.com/irbis-sh/zen-desktop) with Go, Wails and React. It includes a local filtering proxy, a request log and custom rules. Android supports OpenVPN profiles and standalone DNS blocking.
@@ -35,7 +35,13 @@ On **Overview**, select a relay and use **Choose origin** to preview the route o
 Open **Filter lists** to enable or disable subscriptions. Use **View log** under Ad Shield to see which requests were blocked.
 
 <p align="center">
+  <a href="website/public/screens/network.png"><img src="website/public/screens/network.png" width="980" alt="Veilora desktop VPN tab with Japan connected, searchable relays, latency, speed and favorite controls" /></a>
+  <br /><sub>Desktop VPN tab · Sample relay data</sub>
+</p>
+
+<p align="center">
   <a href="website/public/screens/filters.png"><img src="website/public/screens/filters.png" width="980" alt="Desktop Filter lists with category tabs, search and individual subscription switches" /></a>
+  <br /><sub>Desktop Filter lists</sub>
 </p>
 
 ### Android
