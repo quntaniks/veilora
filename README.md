@@ -1,9 +1,14 @@
 <p align="center"><img src="assets/brand/veilora.png" width="96" alt="Veilora ribbon logo" /></p>
 <h1 align="center">Veilora</h1>
-<p align="center">Desktop ad blocking and VPN controls. Clear status, local configuration.</p>
-<p align="center"><a href="#downloads">Downloads</a> · <a href="#getting-started">Get started</a> · <a href="docs/VALIDATION.md">Validation</a> · <a href="PRIVACY_POLICY.md">Privacy</a> · <a href="LICENSE">MIT license</a></p>
+<p align="center">VPN connections and ad blocking for Windows, Linux and Android.</p>
+<p align="center"><a href="#downloads">Downloads</a> · <a href="#interface">Screenshots</a> · <a href="#getting-started">Get started</a> · <a href="docs/VALIDATION.md">Validation</a> · <a href="PRIVACY_POLICY.md">Privacy</a> · <a href="LICENSE">MIT license</a></p>
 
-Veilora is a Go/Wails desktop application with a React interface, built on [Zen](https://github.com/irbis-sh/zen-desktop). It brings system-proxy filtering, request history, filter subscriptions, custom rules, and OpenVPN/SoftEther controls into one app.
+<p align="center">
+  <a href="website/public/screens/network.png"><img src="website/public/screens/network.png" width="980" alt="Veilora desktop VPN tab with Japan connected, searchable relays, latency, speed and favorite controls" /></a>
+  <br /><sub>Desktop VPN tab · Sample relay data</sub>
+</p>
+
+Choose a relay, save favorites and see your connection status in Veilora. The desktop app builds on [Zen](https://github.com/irbis-sh/zen-desktop) with Go, Wails and React. It includes a local filtering proxy, a request log and custom rules. Android supports OpenVPN profiles and standalone DNS blocking.
 
 ## Downloads
 
@@ -23,12 +28,30 @@ The rolling Android download mirrors the signed `app.apk` from the newest `andro
 
 ## Interface
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/veilora-dark.png?v=2" />
-  <img src="assets/screenshots/veilora-light.png" alt="Veilora overview with separate ad-blocking and VPN status, compact navigation, and an enable-blocking control" width="980" />
-</picture>
+### Desktop
 
-The desktop interface uses restrained light/dark surfaces, keyboard-accessible navigation, and [Torph](https://torph.lochie.me/) status transitions. Typography and interaction design draw on [Fluid Functionalism](https://www.fluidfunctionalism.com/). Reduced-motion preferences are respected.
+On **Overview**, select a relay and use **Choose origin** to preview the route on the globe. Drag to rotate, scroll to zoom or press <kbd>0</kbd> with the globe focused to reset the view. The arc connects the selected countries and does not show individual network hops.
+
+Open **Filter lists** to enable or disable subscriptions. Use **View log** under Ad Shield to see which requests were blocked.
+
+<p align="center">
+  <a href="website/public/screens/filters.png"><img src="website/public/screens/filters.png" width="980" alt="Desktop Filter lists with category tabs, search and individual subscription switches" /></a>
+</p>
+
+### Android
+
+Use **Locations** to find a relay, star a favorite or import an OpenVPN profile. **Map** shows the selected destination and connection controls. **Blocker** manages DNS filter categories and custom entries. Standalone DNS blocking and OpenVPN use the same Android VPN slot, so only one can run at a time.
+
+<p align="center">
+  <a href="website/public/screens/servers.png"><img src="website/public/screens/servers.png" width="30%" alt="Android Locations with search, favorites and profile import" /></a>
+  &nbsp;
+  <a href="website/public/screens/tunnel.png"><img src="website/public/screens/tunnel.png" width="30%" alt="Android Map with Japan selected and the Connect button" /></a>
+  &nbsp;
+  <a href="website/public/screens/blocker.png"><img src="website/public/screens/blocker.png" width="30%" alt="Android Blocker with DNS statistics, filter categories and a custom blocklist" /></a>
+  <br /><sub>Locations · Map · Blocker</sub>
+</p>
+
+Screenshots use sample data. Select an image to see it at full size.
 
 ## What works—and what is still a prototype
 
