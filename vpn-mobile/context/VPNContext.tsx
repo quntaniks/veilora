@@ -173,7 +173,7 @@ const VPN_GATE_MIRROR = "https://raw.githubusercontent.com/GeorgeXie2333/vpngate
 const directoryURL = process.env.EXPO_PUBLIC_RELAY_DIRECTORY_URL ??
   "https://veilora-relays.relay-directory.workers.dev/v1/servers.csv";
 
-async function fetchDirectoryFile(url: string, timeoutMs = 8000): Promise<string> {
+async function fetchDirectoryFile(url: string, timeoutMs = 20000): Promise<string> {
   if (!url.startsWith("https://")) throw new Error("HTTPS directory required");
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
