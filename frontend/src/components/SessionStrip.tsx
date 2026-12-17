@@ -22,11 +22,11 @@ interface SessionStripProps {
 }
 
 function formatRate(bps: number): { value: string; unit: string } {
-  if (!bps || bps <= 0) return { value: '0.0', unit: 'mb/s' };
+  if (!bps || bps <= 0) return { value: '0.0', unit: 'Mbps' };
   if (bps < 100_000) {
-    return { value: `${Math.round(bps / 1_000)}`, unit: 'kb/s' };
+    return { value: `${Math.round(bps / 1_000)}`, unit: 'Kbps' };
   }
-  return { value: (bps / 1_000_000).toFixed(1), unit: 'mb/s' };
+  return { value: (bps / 1_000_000).toFixed(1), unit: 'Mbps' };
 }
 
 function buildPolyline(values: number[], maxMbps: number, width: number, height: number): string {
@@ -127,7 +127,7 @@ export function SessionStrip({
 
         {isConnected && (
           <div className="session-strip__connection">
-            <span className="session-strip__conn-label">Connection</span>
+            <span className="session-strip__conn-label">Live traffic</span>
             <div className="session-strip__speeds">
               <span className="session-strip__speed is-up" title="Upload speed">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
@@ -150,7 +150,7 @@ export function SessionStrip({
 
       <div className="session-strip__right">
         <div className="session-strip__server-row">
-          <span className="session-strip__server-label">Server</span>
+          <span className="session-strip__server-label">{isConnected ? 'Session' : 'Relay'}</span>
           <span className="session-strip__server-meta">
             <span className="session-strip__server-name" title={serverLabel}>
               {serverLabel}

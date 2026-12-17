@@ -21,6 +21,30 @@ func TestRelayDescriptionWithLiteralQuotes(t *testing.T) {
 	}
 }
 
+func TestPreferredDirectoryFallback(t *testing.T) {
+	previous := DirectoryURL
+	t.Cleanup(func() { DirectoryURL = previous })
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/empty" {
+			fmt.Fprint(w, "name,ip\nbroken,entry")
+			return
+		}
+		fmt.Fprint(w, sampleCSV)
+	}))
+	defer srv.Close()
+	DirectoryURL = srv.URL + "/empty"
+	c := NewClient()
+	if len(c.Endpoints()) != 2 || c.Endpoints()[0] != DirectoryURL || c.Endpoints()[1] != defaultPrimaryAPIURL {
+		t.Fatal("expected preferred directory followed by VPN Gate")
+	}
+	c.httpClient = srv.Client()
+	c.SetEndpoints([]string{DirectoryURL, srv.URL})
+	rows, err := c.GetServers("", false)
+	if err != nil || len(rows) != 1 || rows[0].IP != "198.51.100.1" {
+		t.Fatalf("invalid snapshot did not trigger fallback: %v", err)
+	}
+}
+
 func TestClientFallbackToMirror(t *testing.T) {
 	// Primary server fails
 	primaryServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

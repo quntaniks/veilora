@@ -24,6 +24,7 @@ import {
 } from "react-native-paper";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { hasFilteredYoutube, openFilteredYoutube } from "@/modules/veilora-vpn";
 import { OneUISwitch } from "@/components/OneUISwitch";
 import { useBlocker } from "@/context/BlockerContext";
 import { useColors } from "@/hooks/useColors";
@@ -307,6 +308,27 @@ export default function BlockerScreen() {
           </View>
         </View>
       </Card>
+
+      {hasFilteredYoutube && (
+        <Card mode="contained" style={[styles.card, { backgroundColor: colors.card }]}>
+          <Card.Content style={{ gap: 8 }}>
+            <Text variant="titleMedium">YouTube web</Text>
+            <Text variant="bodyMedium" style={{ color: colors.mutedForeground }}>
+              Filters ad requests and skips ads when Skip appears in this viewer.
+              Some video ads may still play. This won't change the YouTube app.
+            </Text>
+            <Button
+              icon="youtube"
+              mode="outlined"
+              onPress={() => void openFilteredYoutube().catch(() =>
+                Alert.alert("Couldn't open YouTube", "Check that Android System WebView is installed and enabled.")
+              )}
+            >
+              Open filtered viewer
+            </Button>
+          </Card.Content>
+        </Card>
+      )}
 
       <Text variant="labelLarge" style={[styles.sectionLabel, { color: colors.mutedForeground }]}>
         FILTER CATEGORIES

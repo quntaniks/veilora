@@ -1,9 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { loadDirectories, parseDirectory, restoreIndependently } from "../services/relayDirectory.ts";
+import { loadDirectories, loadPreferredDirectory, parseDirectory, restoreIndependently } from "../services/relayDirectory.ts";
 import { refreshSelection } from "../services/tunnelTransition.ts";
 
 const row = 'relay,192.0.2.1,3,10,9000000,India,IN,2,0,0,0,none,"Name, Inc","He said ""hello""\nagain",YWJj';
+test("preferred directory avoids duplicate downloads and falls back on outages", async () => {
+  let calls = 0;
+  const results = [];
+  for (const primary of [async () => row, async () => "bad", async () => { throw Error(); }, undefined]) {
+    await loadPreferredDirectory(primary, () => {
+      calls++;
+      return [Promise.resolve(row)];
+    }, rows => results.push(rows.length));
+  }
+  assert.deepEqual(results, [1,1,1,1]);
+  assert.equal(calls, 3);
+});
+
 test("quoted commas and multiline text preserve the profile column", () => {
   const list = parseDirectory("*vpn_servers\r\n" + row + "\r\n*");
   assert.equal(list.length, 1);

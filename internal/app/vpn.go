@@ -25,7 +25,8 @@ func (a *App) VPNGetServers(country string, autoRank bool) ([]vpngate.Server, er
 		return nil, err
 	}
 	if a.ctx != nil && a.pingProber != nil && a.frontendEvents != nil && len(servers) > 0 {
-		snapshot := append([]vpngate.Server(nil), servers...)
+		// Bound background work even when the directory contains hundreds of relays.
+		snapshot := append([]vpngate.Server(nil), servers[:min(5, len(servers))]...)
 		go a.pingProber.ProbeBatch(a.ctx, snapshot, func(batch map[string]int) {
 			a.frontendEvents.OnVPNPings(batch)
 		})

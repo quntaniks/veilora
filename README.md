@@ -42,6 +42,12 @@ The desktop interface uses restrained light/dark surfaces, keyboard-accessible n
 
 HTTPS filtering requires a locally generated root certificate. Read the [privacy notes](PRIVACY_POLICY.md) and [security notes](SECURITY.md) before enabling it. A successful build is not proof of working VPN protection.
 
+## Finding a VPN server
+
+Desktop and Android builds from this source try the [Veilora relay directory](relay-directory/README.md) first. It groups public VPN Gate profiles by IP address and sorts them by provider score. If the directory is unavailable, desktop falls back to VPN Gate. Android also tries a GitHub-hosted mirror.
+
+The [directory status](https://veilora-relays.relay-directory.workers.dev/health) shows how recently the list was published. A listed relay can still be offline or unreachable from your network. If a connection times out, refresh the list and try a different relay.
+
 ## Getting started
 
 Requirements:
@@ -118,6 +124,7 @@ Requires JDK 17+ and Android SDK (API 24–36). Without release keystore secrets
 | `main.go`, `internal/` | Native app, filtering, configuration, VPN engines and platform integration |
 | `frontend/` | React desktop interface and Wails bindings |
 | `vpn-mobile/` | Expo React Native app and standalone Android OpenVPN module |
+| [`relay-directory/`](relay-directory/README.md) | Cloudflare Worker, server list API, deployment and troubleshooting |
 | `assets/brand/` | Logo source and generation provenance |
 | `scripts/export-brand.ps1` | Reproducible PNG/ICO exports from the logo source |
 | `docs/` | Development notes and validation limits |

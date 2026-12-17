@@ -42,6 +42,21 @@ export function parseDirectory(text: string) {
 
 type Directory = ReturnType<typeof parseDirectory>;
 
+export async function loadPreferredDirectory(
+  preferred: (() => Promise<string>) | undefined,
+  fallback: () => Promise<string>[],
+  publish: (rows: Directory) => void,
+) {
+  if (preferred) {
+    const rows = parseDirectory(await preferred().catch(() => ""));
+    if (rows.length) {
+      publish(rows);
+      return;
+    }
+  }
+  await loadDirectories(fallback(), publish);
+}
+
 // Render each usable result immediately. On duplicate IPs prefer the primary
 // directory regardless of completion order.
 export async function loadDirectories(feeds: Promise<string>[], publish: (rows: Directory) => void) {

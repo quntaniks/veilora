@@ -1,6 +1,7 @@
 package vpngate
 
 import (
+	"context"
 	"encoding/csv"
 	"fmt"
 	"io"
@@ -19,6 +20,9 @@ const (
 	requestTimeout = 20 * time.Second
 )
 
+// DirectoryURL can be set at build time after provisioning the trusted Worker.
+var DirectoryURL = "https://veilora-relays.relay-directory.workers.dev/v1/servers.csv"
+
 // Client fetches and caches the VPNGate server list.
 type Client struct {
 	mu         sync.RWMutex
@@ -30,6 +34,10 @@ type Client struct {
 
 // NewClient creates a new VPNGate API client using the official HTTPS directory.
 func NewClient() *Client {
+	endpoints := []string{defaultPrimaryAPIURL}
+	if DirectoryURL != "" && DirectoryURL != defaultPrimaryAPIURL {
+		endpoints = append([]string{DirectoryURL}, endpoints...)
+	}
 	return &Client{
 		httpClient: &http.Client{Timeout: requestTimeout, CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if req.URL.Scheme != "https" || len(via) >= 10 {
@@ -37,7 +45,7 @@ func NewClient() *Client {
 			}
 			return nil
 		}},
-		endpoints: []string{defaultPrimaryAPIURL},
+		endpoints: endpoints,
 	}
 }
 
@@ -173,7 +181,17 @@ func (c *Client) fetchFromURL(url string) ([]Server, error) {
 	if !strings.HasPrefix(url, "https://") {
 		return nil, fmt.Errorf("VPN directory requires HTTPS")
 	}
-	resp, err := c.httpClient.Get(url)
+	timeout := requestTimeout
+	if url == DirectoryURL {
+		timeout = 8 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request: %w", err)
 	}
@@ -183,12 +201,26 @@ func (c *Client) fetchFromURL(url string) ([]Server, error) {
 		return nil, fmt.Errorf("HTTP status %d", resp.StatusCode)
 	}
 
-	body, err := io.ReadAll(resp.Body)
+	const maxSize = 8 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxSize+1))
 	if err != nil {
 		return nil, fmt.Errorf("read response: %w", err)
 	}
 
-	return parseCSV(string(body))
+	if len(body) > maxSize {
+		return nil, fmt.Errorf("directory exceeds size limit")
+	}
+	servers, err := parseCSV(string(body))
+	if err != nil || url != DirectoryURL {
+		return servers, err
+	}
+	valid := servers[:0]
+	for _, server := range servers {
+		if server.HostName != "" && server.IP != "" && server.OpenVPNConfigBase64 != "" && len(server.CountryShort) == 2 {
+			valid = append(valid, server)
+		}
+	}
+	return valid, nil
 }
 
 func parseCSV(raw string) ([]Server, error) {

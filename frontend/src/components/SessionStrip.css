@@ -277,3 +277,29 @@
     border-top: 1px solid var(--line);
   }
 }
+
+.overview-shell__panel .session-strip {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+}
+.overview-shell__panel .session-strip__right {
+  border-left: none;
+  border-top: 1px solid var(--line);
+  padding: 12px 0 0;
+  gap: 14px;
+}
+.overview-shell__panel .session-strip__chart {
+  height: 78px;
+}
+.overview-shell__panel .session-strip__connection {
+  gap: 8px;
+}
+.overview-shell__panel .session-strip__speeds {
+  flex-wrap: wrap;
+}
+.overview-shell__panel .session-strip__server-label,
+.overview-shell__panel .session-strip__conn-label {
+  color: var(--secondary);
+  font-size: 12px;
+}

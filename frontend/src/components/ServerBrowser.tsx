@@ -45,6 +45,7 @@ export function ServerBrowser({
 
   const [query, setQuery] = useState('');
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
@@ -89,6 +90,17 @@ export function ServerBrowser({
     return list;
   }, [servers, normalizedCountry, filterMode, favorites, query]);
 
+  const groups = useMemo(() => {
+    const countries = new Map<string, VPNServer[]>();
+    for (const server of filteredServers) {
+      const code = server.countryShort?.trim().toUpperCase() || server.countryLong || 'Other';
+      const list = countries.get(code) ?? [];
+      list.push(server);
+      countries.set(code, list);
+    }
+    return [...countries].sort(([, a], [, b]) => (a[0].countryLong || '').localeCompare(b[0].countryLong || ''));
+  }, [filteredServers]);
+
   const activeCountryName = useMemo(() => {
     if (!normalizedCountry) return '';
     const match = servers.find((s) => s.countryShort?.trim().toUpperCase() === normalizedCountry);
@@ -96,6 +108,8 @@ export function ServerBrowser({
   }, [servers, normalizedCountry]);
 
   const handlePick = (server: VPNServer) => {
+    const code = server.countryShort?.trim().toUpperCase();
+    if (code) setExpanded((prev) => ({ ...prev, [code]: true }));
     setSelectedServer(server);
     onSelectServer?.(server);
   };
@@ -249,63 +263,97 @@ export function ServerBrowser({
               )}
             </div>
           ) : (
-            <div className="server-browser__list" role="list">
-              {filteredServers.map((server) => {
-                const isSelected = selectedServer?.hostName === server.hostName;
-                const isActive =
-                  isConnected && (vpnInfo.serverHostName === server.hostName || vpnInfo.serverIP === server.ip);
-                const starred = isFavorite(server.hostName);
+            <div className="server-browser__list">
+              {groups.map(([code, relays]) => {
+                const country = relays[0].countryLong || code;
+                const selected = relays.some((s) => selectedServer?.hostName === s.hostName);
+                const active = isConnected && relays.some((s) => s.hostName === vpnInfo.serverHostName);
+                const flat = Boolean(normalizedCountry || query.trim() || filterMode === 'favorites');
+                const open = flat || (expanded[code] ?? active);
                 return (
-                  <div
-                    key={server.hostName}
-                    ref={(el) => {
-                      rowRefs.current[server.hostName] = el;
-                    }}
-                    role="listitem"
-                    className={`server-row ${isSelected ? 'is-selected' : ''} ${isActive ? 'is-connected' : ''}`}
-                  >
-                    <button
-                      type="button"
-                      className="server-row__main"
-                      title={`${server.countryLong} · ${server.hostName} (${server.ip})${server.ping > 0 ? ` · ${server.ping} ms` : ''} · Click to target`}
-                      onClick={() => handlePick(server)}
-                    >
-                      <OfficialFlag code={server.countryShort} title={server.countryLong} />
-                      <div className="server-row__info">
-                        <div className="server-row__title-line">
-                          <span className="server-row__country">{server.countryLong || server.countryShort}</span>
-                          {isActive && <span className="server-badge-connected">Connected</span>}
-                        </div>
-                        <span className="server-row__sub">
-                          {server.hostName}
-                          {server.ping > 0 ? ` · ${server.ping} ms` : ''}
-                          {singleLowestLatency && server.ping > 0 ? ' · Lowest reported latency' : ''}
-                        </span>
-                      </div>
-                    </button>
-
-                    <button
-                      type="button"
-                      className={`server-row__star ${starred ? 'is-starred' : ''}`}
-                      aria-label={
-                        starred ? `Remove ${server.hostName} from favorites` : `Add ${server.hostName} to favorites`
-                      }
-                      aria-pressed={starred}
-                      onClick={() => toggleFavorite(server.hostName)}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        viewBox="0 0 24 24"
-                        fill={starred ? 'currentColor' : 'none'}
-                        stroke="currentColor"
-                        strokeWidth="1.8"
-                        strokeLinejoin="round"
-                        aria-hidden="true"
+                  <div key={code} className="relay-group">
+                    {!flat && (
+                      <button
+                        className="relay-group__toggle"
+                        type="button"
+                        aria-expanded={open}
+                        onClick={() => setExpanded((prev) => ({ ...prev, [code]: !open }))}
                       >
-                        <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
-                      </svg>
-                    </button>
+                        <OfficialFlag code={code} title={country} />
+                        <span>{country}</span>
+                        {(selected || active) && <i aria-label={active ? 'Connected' : 'Selected'} />}
+                        <small>{relays.length}</small>
+                        <Icon icon={open ? 'chevron-up' : 'chevron-down'} size={14} />
+                      </button>
+                    )}
+                    {open && (
+                      <div role="list" aria-label={country}>
+                        {relays.map((server) => {
+                          const isSelected = selectedServer?.hostName === server.hostName;
+                          const isActive =
+                            isConnected &&
+                            (vpnInfo.serverHostName === server.hostName || vpnInfo.serverIP === server.ip);
+                          const starred = isFavorite(server.hostName);
+                          return (
+                            <div
+                              key={server.hostName}
+                              ref={(el) => {
+                                rowRefs.current[server.hostName] = el;
+                              }}
+                              role="listitem"
+                              className={`server-row ${isSelected ? 'is-selected' : ''} ${isActive ? 'is-connected' : ''}`}
+                            >
+                              <button
+                                type="button"
+                                className="server-row__main"
+                                title={`${server.countryLong} · ${server.hostName} (${server.ip})${server.ping > 0 ? ` · ${server.ping} ms` : ''} · Click to target`}
+                                onClick={() => handlePick(server)}
+                              >
+                                {flat && <OfficialFlag code={server.countryShort} title={server.countryLong} />}
+                                <div className="server-row__info">
+                                  <div className="server-row__title-line">
+                                    <span className="server-row__country">
+                                      {flat ? server.countryLong || server.countryShort : server.hostName}
+                                    </span>
+                                    {isActive && <span className="server-badge-connected">Connected</span>}
+                                  </div>
+                                  <span className="server-row__sub">
+                                    {flat ? server.hostName : formatSpeedShort(server.speed)}
+                                    {server.ping > 0 ? ` · ${server.ping} ms` : ''}
+                                    {singleLowestLatency && server.ping > 0 ? ' · Lowest reported latency' : ''}
+                                  </span>
+                                </div>
+                              </button>
+
+                              <button
+                                type="button"
+                                className={`server-row__star ${starred ? 'is-starred' : ''}`}
+                                aria-label={
+                                  starred
+                                    ? `Remove ${server.hostName} from favorites`
+                                    : `Add ${server.hostName} to favorites`
+                                }
+                                aria-pressed={starred}
+                                onClick={() => toggleFavorite(server.hostName)}
+                              >
+                                <svg
+                                  width="14"
+                                  height="14"
+                                  viewBox="0 0 24 24"
+                                  fill={starred ? 'currentColor' : 'none'}
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                  strokeLinejoin="round"
+                                  aria-hidden="true"
+                                >
+                                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                                </svg>
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 );
               })}

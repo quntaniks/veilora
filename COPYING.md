@@ -6,6 +6,11 @@ Veilora is a fork of Zen distributed under the MIT license. Original notices bel
 Matching source code for Veilora and all bundled GPL components is available at:
 https://github.com/quntaniks/veilora
 
+Desktop globe imagery courtesy of NASA Earth Observatory. Veilora resizes
+Blue Marble Next Generation (July 2004) and Black Marble (2016) to WebP.
+https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/
+https://science.nasa.gov/earth/earth-observatory/earth-at-night/maps/
+
 ```
 Copyright (c) 2026 Veilora contributors
 Copyright (c) 2026 Irbis & Zen contributors

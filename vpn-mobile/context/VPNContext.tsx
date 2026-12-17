@@ -25,7 +25,7 @@ import {
   subscribeVpnState,
 } from "@/modules/veilora-vpn";
 
-import { loadDirectories, restoreIndependently } from "@/services/relayDirectory";
+import { loadPreferredDirectory, restoreIndependently } from "@/services/relayDirectory";
 import { refreshSelection, waitForState } from "@/services/tunnelTransition";
 
 export type VPNStatus = NativeTunnelStatus;
@@ -170,9 +170,13 @@ const unavailableCountry = "Your selected country is unavailable. Choose another
 const VPN_GATE_URL = "https://www.vpngate.net/api/iphone/";
 const VPN_GATE_MIRROR = "https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror";
 
-async function fetchDirectoryFile(url: string): Promise<string> {
+const directoryURL = process.env.EXPO_PUBLIC_RELAY_DIRECTORY_URL ??
+  "https://veilora-relays.relay-directory.workers.dev/v1/servers.csv";
+
+async function fetchDirectoryFile(url: string, timeoutMs = 8000): Promise<string> {
+  if (!url.startsWith("https://")) throw new Error("HTTPS directory required");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, { signal: controller.signal });
     if (response.url && !response.url.startsWith("https://")) throw new Error("Insecure directory redirect");
@@ -334,7 +338,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       const unprobed = providerServers.filter(
         (s) => (s.countryShort || s.countryLong || "OTHER").toUpperCase() === countryKey && s.ping === 0
       );
-      await probeTargets(unprobed);
+      await probeTargets(unprobed.slice(0, 3));
     },
     [providerServers, probeTargets]
   );
@@ -345,18 +349,22 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
     setServerRefreshError(null);
     let parsed: VPNServer[] = [];
     try {
-      await loadDirectories([fetchDirectoryFile(VPN_GATE_URL), fetchMirrorDirectory()], rows => {
-        if (id !== refreshId.current) return;
-        parsed = rows;
-        setServers(rows);
-        const preferred = selectedServerRef.current;
-        const exact = preferred && rows.find(s => s.id === preferred.id && s.countryShort === preferred.countryShort);
-        if (!preferred?.custom) {
-          const initial = exact ?? (preferred ? null : rows[0]);
-          if (!preferred) selectedServerRef.current = initial;
-          setSelectedServer(initial);
-        }
-      });
+      await loadPreferredDirectory(
+        directoryURL ? () => fetchDirectoryFile(directoryURL) : undefined,
+        () => [fetchDirectoryFile(VPN_GATE_URL), fetchMirrorDirectory()],
+        rows => {
+          if (id !== refreshId.current) return;
+          parsed = rows;
+          setServers(rows);
+          const preferred = selectedServerRef.current;
+          const exact = preferred && rows.find(s => s.id === preferred.id && s.countryShort === preferred.countryShort);
+          if (!preferred?.custom) {
+            const initial = exact ?? (preferred ? null : rows[0]);
+            if (!preferred) selectedServerRef.current = initial;
+            setSelectedServer(initial);
+          }
+        },
+      );
       if (id !== refreshId.current) return;
       if (!parsed.length) throw new Error("No usable profiles");
       const currentSelected = refreshSelection(selectedServerRef.current, parsed);
@@ -367,7 +375,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
       } else {
         setServerRefreshError(unavailableCountry);
       }
-      // Phase 1: probe 1 top server per country + currently selected server
+      // Limit startup checks to three relays, including the selection.
       const topPerCountry: VPNServer[] = [];
       const seenCountries = new Set<string>();
       const seenIds = new Set<string>();
@@ -376,6 +384,7 @@ export function VPNProvider({ children }: { children: React.ReactNode }) {
         seenIds.add(currentSelected.id);
       }
       for (const srv of parsed) {
+        if (topPerCountry.length >= 3) break;
         if (!seenCountries.has(srv.countryShort)) {
           seenCountries.add(srv.countryShort);
           if (!seenIds.has(srv.id)) {

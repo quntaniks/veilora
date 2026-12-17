@@ -197,22 +197,6 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
             setMapCountryFilter(s.countryShort?.trim().toUpperCase() ?? '');
           }}
         />
-
-        <SessionStrip
-          isConnected={isConnected}
-          connectedCountryCode={vpnInfo.countryShort}
-          connectedCountryName={vpnInfo.countryLong}
-          connectedHostName={vpnInfo.serverHostName}
-          connectedIP={vpnInfo.serverIP}
-          connectedSeconds={connectedSeconds}
-          engine={engine}
-          selectedServer={selectedServer}
-          matchedActiveServer={matchedActiveServer}
-          uploadBps={uploadBps}
-          downloadBps={downloadBps}
-          trafficHistory={trafficHistory}
-          onChangeServer={handleChangeServer}
-        />
       </div>
 
       {/* Column 3: Connection Panel + Ad Shield + Request Activity */}
@@ -428,6 +412,21 @@ export function Overview({ onNavigate }: { onNavigate: (tab: AppTab) => void }) 
             </div>
           </div>
         </section>
+        <SessionStrip
+          isConnected={isConnected}
+          connectedCountryCode={vpnInfo.countryShort}
+          connectedCountryName={vpnInfo.countryLong}
+          connectedHostName={vpnInfo.serverHostName}
+          connectedIP={vpnInfo.serverIP}
+          connectedSeconds={connectedSeconds}
+          engine={engine}
+          selectedServer={selectedServer}
+          matchedActiveServer={matchedActiveServer}
+          uploadBps={uploadBps}
+          downloadBps={downloadBps}
+          trafficHistory={trafficHistory}
+          onChangeServer={handleChangeServer}
+        />
       </aside>
 
       {/* Compact / Narrow Screen Server Browser Drawer */}

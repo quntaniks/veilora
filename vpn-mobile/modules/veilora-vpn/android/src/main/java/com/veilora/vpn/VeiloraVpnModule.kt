@@ -153,6 +153,12 @@ class VeiloraVpnModule : Module() {
       promise.resolve(null)
     }
 
+    AsyncFunction("openFilteredYoutube") {
+      val activity = requireNotNull(appContext.activityProvider?.currentActivity)
+      activity.startActivity(Intent(activity, FilteredYoutubeActivity::class.java))
+      Unit
+    }
+
     AsyncFunction("startBlocker") { promise: Promise ->
       val context = appContext.reactContext
       if (context == null) {

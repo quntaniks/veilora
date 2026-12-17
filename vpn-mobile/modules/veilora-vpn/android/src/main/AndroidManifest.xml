@@ -6,6 +6,7 @@
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
   <application>
+    <activity android:name="com.veilora.vpn.FilteredYoutubeActivity" android:exported="false" android:theme="@android:style/Theme.Material.NoActionBar" />
     <service
       android:name="com.veilora.vpn.VeiloraVpnService"
       android:permission="android.permission.BIND_VPN_SERVICE"

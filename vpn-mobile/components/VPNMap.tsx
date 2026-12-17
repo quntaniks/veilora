@@ -1,422 +1,453 @@
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useMemo, useState } from "react";
-import { StyleSheet, View, useColorScheme, useWindowDimensions } from "react-native";
-import { Surface, Text } from "react-native-paper";
+import { useIsFocused } from "@react-navigation/native";
+import { AppState, StyleSheet, View, useWindowDimensions } from "react-native";
+import { Text } from "react-native-paper";
 import Animated, {
   Easing,
   cancelAnimation,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
+  useAnimatedProps,
   withRepeat,
-  withSequence,
-  withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { SvgXml } from "react-native-svg";
+import Svg, { Defs, G, Path, Use } from "react-native-svg";
 
+import { atProgress, frameRoute } from "@/services/mapRoute";
+import { getVpnState } from "@/modules/veilora-vpn";
 import { CountryFlag } from "@/components/CountryFlag";
 import {
   COUNTRY_PIN_COORDS,
-  PROTON_WORLD_SVG_RAW,
+  VEILORA_WORLD_SVG_RAW,
 } from "@/constants/worldSvg";
 import type { ActiveTunnelServer, VPNServer } from "@/context/VPNContext";
 import { useColors } from "@/hooks/useColors";
+
+// Parse the generated country paths once. Avoid rebuilding a 1.4 MB XML
+// document on every server change and keep a single paint per attribute.
+const countries = Array.from(
+  VEILORA_WORLD_SVG_RAW.matchAll(/<g id="([^"]+)"><path [^>]*? d="([^"]+)"/g),
+  ([, name, d], index) => ({ key: `${name}-${index}`, name, d }),
+);
 
 interface VPNMapProps {
   selectedServer: VPNServer | ActiveTunnelServer | null;
   status: "disconnected" | "connecting" | "connected";
 }
 
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
 export function VPNMap({ selectedServer, status }: VPNMapProps) {
   const colors = useColors();
-  const scheme = useColorScheme();
-  const isDark = scheme === "dark";
+  const isDark = colors.dark;
   const reducedMotion = useReducedMotion();
+  const focused = useIsFocused();
+  const [foreground, setForeground] = useState(
+    AppState.currentState === "active",
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) =>
+      setForeground(state === "active"),
+    );
+    return () => sub.remove();
+  }, []);
+  const animate = focused && foreground && !reducedMotion;
+  const [width, setWidth] = useState(0);
   const { height: windowHeight } = useWindowDimensions();
 
   const mapHeight =
     windowHeight <= 680
       ? 240
-      : Math.min(Math.max(Math.round(windowHeight * 0.40), 290), 370);
+      : Math.min(Math.max(Math.round(windowHeight * 0.4), 290), 370);
 
   const [currentLocation, setCurrentLocation] = useState<{
     countryCode: string;
     countryName: string;
   } | null>(null);
 
-  const needsLocation = status === "disconnected" && !selectedServer;
+  // Never use a VPN exit IP as the starting location. Keep only the country
+  // in memory through connection and server changes.
+  const needsLocation =
+    !currentLocation && status === "disconnected" && focused && foreground;
   useEffect(() => {
     if (!needsLocation) return;
-    setCurrentLocation(null);
-    let cancelled = false;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
-
-    (async () => {
-      try {
-        const res = await fetch("https://ipwho.is/", { signal: controller.signal });
-        if (res.ok) {
-          const data = await res.json();
-          if (!cancelled && data?.success && data?.country_code && data?.country) {
+    const { signal } = controller;
+    const timer = setTimeout(() => controller.abort(), 6000);
+    void (async () => {
+      if ((await getVpnState())?.status !== "disconnected" || signal.aborted)
+        return;
+      for (const url of ["https://ipwho.is/", "https://ipapi.co/json/"]) {
+        if (signal.aborted) return;
+        try {
+          const response = await fetch(url, { signal });
+          if (!response.ok) continue;
+          const data = await response.json();
+          const countryCode = String(data.country_code ?? "").toUpperCase();
+          if (!COUNTRY_PIN_COORDS[countryCode] || data.success === false)
+            continue;
+          if (
+            !signal.aborted &&
+            (await getVpnState())?.status === "disconnected" &&
+            !signal.aborted
+          ) {
             setCurrentLocation({
-              countryCode: String(data.country_code).toUpperCase(),
-              countryName: String(data.country),
-            });
-            return;
-          }
-        }
-      } catch {
-        // Fallback below
-      }
-      try {
-        const res = await fetch("https://ipapi.co/json/", { signal: controller.signal });
-        if (res.ok) {
-          const data = await res.json();
-          if (!cancelled && data?.country_code && data?.country_name) {
-            setCurrentLocation({
-              countryCode: String(data.country_code).toUpperCase(),
-              countryName: String(data.country_name),
+              countryCode,
+              countryName: data.country_name ?? data.country ?? countryCode,
             });
           }
+          break;
+        } catch {
+          // Offline: the bundled map and server marker remain available.
         }
-      } catch {
-        // Keep fallback to selectedServer if offline
       }
-    })();
-
+    })()
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
     return () => {
-      cancelled = true;
       clearTimeout(timer);
       controller.abort();
     };
   }, [needsLocation]);
 
-  const showCurrentLocation = needsLocation && currentLocation !== null;
-  const countryCode = showCurrentLocation
-    ? currentLocation.countryCode
-    : (selectedServer?.countryShort ?? "").trim().toUpperCase();
+  const originCode = currentLocation?.countryCode ?? "";
+  const countryCode = selectedServer?.countryShort?.trim().toUpperCase() ?? "";
+  const from = COUNTRY_PIN_COORDS[originCode];
   const pinData = COUNTRY_PIN_COORDS[countryCode];
-  const routeLabel = showCurrentLocation
-    ? "Current · " + currentLocation.countryName
-    : selectedServer?.countryLong || "Location unavailable";
-
-  const beaconColor =
-    status === "connected"
-      ? colors.connected
-      : status === "connecting"
-      ? colors.connecting
-      : colors.disconnected;
-
-  const mapOpacity = useSharedValue(1);
-  const mapScale = useSharedValue(1);
-  const badgeTranslateY = useSharedValue(0);
-
+  const frame = useMemo(
+    () => frameRoute(Math.max(1, width), mapHeight, from, pinData),
+    [width, mapHeight, from, pinData],
+  );
+  const { start, end, control, route } = frame;
+  const preview = status === "disconnected";
+  const accent = preview
+    ? isDark
+      ? "#91B6D6"
+      : "#325B84"
+    : status === "connecting"
+      ? isDark
+        ? "#FFCA77"
+        : "#985200"
+      : colors.primary;
+  const source = isDark ? "#E2F1FF" : "#24466B";
+  const distance =
+    Math.hypot(control.x - start.x, control.y - start.y) +
+    Math.hypot(control.x - end.x, control.y - end.y);
+  const draw = useSharedValue(1);
+  const travel = useSharedValue(0);
+  const pulse = useSharedValue(0);
+  const reveal = useSharedValue(1);
   useEffect(() => {
-    if (reducedMotion) return;
-    mapOpacity.value = 0.74;
-    mapScale.value = 1.03;
-    badgeTranslateY.value = 4;
-    mapOpacity.value = withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) });
-    mapScale.value = withSpring(1, { damping: 24, stiffness: 250, mass: 0.8 });
-    badgeTranslateY.value = withSpring(0, { damping: 22, stiffness: 300, mass: 0.7 });
-  }, [countryCode, reducedMotion, mapOpacity, mapScale, badgeTranslateY]);
-
-  const ripple1 = useSharedValue(0);
-  const ripple2 = useSharedValue(0);
-  const ripple3 = useSharedValue(0);
-  const dotScale = useSharedValue(1);
-  const haloOpacity = useSharedValue(0.28);
-
+    reveal.value = animate ? 0.5 : 1;
+    if (animate) reveal.value = withTiming(1, { duration: 350 });
+  }, [animate, countryCode, originCode, reveal]);
   useEffect(() => {
-    cancelAnimation(ripple1);
-    cancelAnimation(ripple2);
-    cancelAnimation(ripple3);
-    cancelAnimation(haloOpacity);
-
-    if (reducedMotion) {
-      ripple1.value = 0;
-      ripple2.value = 0;
-      ripple3.value = 0;
-      dotScale.value = 1;
-      haloOpacity.value = status === "connected" ? 0.36 : 0.24;
-      return;
-    }
-
-    const cycleMs = status === "connecting" ? 1350 : 2200;
-    const stepMs = Math.round(cycleMs / 3);
-
-    ripple1.value = 0;
-    ripple2.value = 0;
-    ripple3.value = 0;
-    ripple1.value = withRepeat(
-      withTiming(1, { duration: cycleMs, easing: Easing.out(Easing.cubic) }),
-      -1,
-      false
-    );
-    ripple2.value = withDelay(
-      stepMs,
-      withRepeat(
-        withTiming(1, { duration: cycleMs, easing: Easing.out(Easing.cubic) }),
-        -1,
-        false
-      )
-    );
-    ripple3.value = withDelay(
-      stepMs * 2,
-      withRepeat(
-        withTiming(1, { duration: cycleMs, easing: Easing.out(Easing.cubic) }),
-        -1,
-        false
-      )
-    );
-
-    if (status === "connecting") {
-      dotScale.value = withRepeat(
-        withSequence(
-          withTiming(1.16, { duration: 675, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.95, { duration: 675, easing: Easing.inOut(Easing.ease) })
-        ),
-        -1,
-        true
-      );
-      haloOpacity.value = 0.36;
-    } else if (status === "connected") {
-      dotScale.value = withSequence(
-        withSpring(1.24, { damping: 13, stiffness: 340 }),
-        withSpring(1, { damping: 18, stiffness: 260 })
-      );
-      haloOpacity.value = withRepeat(
-        withSequence(
-          withTiming(0.45, { duration: 1600, easing: Easing.inOut(Easing.ease) }),
-          withTiming(0.24, { duration: 1600, easing: Easing.inOut(Easing.ease) })
-        ),
-        -1,
-        true
-      );
-    } else {
-      dotScale.value = withSpring(1, { damping: 20, stiffness: 280 });
-      haloOpacity.value = withTiming(0.28, { duration: 220 });
-    }
-  }, [status, reducedMotion, ripple1, ripple2, ripple3, dotScale, haloOpacity]);
-
-  const mapAnimStyle = useAnimatedStyle(() => ({
-    opacity: mapOpacity.value,
-    transform: [{ scale: mapScale.value }],
-  }));
-
-  const badgeAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -68 + badgeTranslateY.value }],
-  }));
-
-  const ripple1Style = useAnimatedStyle(() => ({
-    opacity: (1 - ripple1.value) * (status === "connecting" ? 0.78 : 0.52),
-    transform: [{ scale: 0.45 + ripple1.value * 1.65 }],
-  }));
-
-  const ripple2Style = useAnimatedStyle(() => ({
-    opacity: (1 - ripple2.value) * (status === "connecting" ? 0.72 : 0.48),
-    transform: [{ scale: 0.45 + ripple2.value * 1.65 }],
-  }));
-
-  const ripple3Style = useAnimatedStyle(() => ({
-    opacity: (1 - ripple3.value) * (status === "connecting" ? 0.65 : 0.44),
-    transform: [{ scale: 0.45 + ripple3.value * 1.65 }],
-  }));
-
-  const haloStyle = useAnimatedStyle(() => ({
-    opacity: haloOpacity.value,
-  }));
-
-  const dotAnimStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: dotScale.value }],
-  }));
-
-  const mapSvg = useMemo(() => {
-    const targetCountryName = pinData?.name;
-
-    const viewW = 185;
-    const viewH = 175;
-    const viewBox = pinData
-      ? `${pinData.x - viewW / 2} ${pinData.y - viewH / 2} ${viewW} ${viewH}`
-      : "0 0 1538.434 700";
-
-    const landFill = isDark ? "#1a1c1e" : "#e2e4e0";
-    const landStroke = isDark ? "#121316" : "#d0d3cd";
-    const activeFill = isDark ? "#2d3235" : "#cdd4d0";
-    const activeStroke = isDark ? "#202426" : "#b8c2bd";
-
-    let svg = PROTON_WORLD_SVG_RAW.replace(
-      /fill="#3F3B4C"/g,
-      `fill="${landFill}" stroke="${landStroke}" stroke-width="0.5"`
-    );
-
-    if (targetCountryName) {
-      const countryRegex = new RegExp(
-        `(<g id="${targetCountryName}"[^>]*>)([\\s\\S]*?)(<\\/g>)`
-      );
-      svg = svg.replace(countryRegex, (_, open, body, close) => {
-        const highlightedBody = body.replace(
-          new RegExp(`fill="${landFill}"`, "g"),
-          `fill="${activeFill}" stroke="${activeStroke}" stroke-width="0.7"`
-        );
-        return `${open}${highlightedBody}${close}`;
+    const moving = animate && !preview && route;
+    draw.value = moving ? 0 : 1;
+    travel.value = 0;
+    pulse.value = 0;
+    if (moving) {
+      draw.value = withTiming(1, {
+        duration: 800,
+        easing: Easing.out(Easing.cubic),
       });
+      travel.value = withRepeat(
+        withTiming(1, {
+          duration: status === "connecting" ? 1650 : 3000,
+          easing: Easing.linear,
+        }),
+        -1,
+      );
     }
+    if (animate && pinData && !preview) {
+      pulse.value = withRepeat(
+        withTiming(1, {
+          duration: status === "connecting" ? 1200 : 2450,
+          easing: Easing.out(Easing.quad),
+        }),
+        -1,
+      );
+    }
+    return () => {
+      cancelAnimation(draw);
+      cancelAnimation(travel);
+      cancelAnimation(pulse);
+    };
+  }, [
+    animate,
+    preview,
+    status,
+    route,
+    pinData,
+    originCode,
+    draw,
+    pulse,
+    travel,
+  ]);
+  const landStyle = useAnimatedStyle(() => ({ opacity: reveal.value }));
+  const lineProps = useAnimatedProps(() => ({
+    strokeDashoffset: distance * (1 - draw.value),
+  }));
+  const lightStyle = useAnimatedStyle(() => {
+    const point = atProgress(start, control, end, travel.value);
+    return {
+      opacity: Math.min(1, travel.value * 10, (1 - travel.value) * 10),
+      transform: [{ translateX: point.x }, { translateY: point.y }],
+    };
+  });
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: 0.55 * (1 - pulse.value),
+    transform: [{ scale: 0.45 + pulse.value * 1.25 }],
+  }));
 
-    return svg.replace(
-      /<svg[^>]*>/,
-      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}" width="100%" height="100%">`
-    );
-  }, [pinData, isDark]);
+  const land = useMemo(
+    () =>
+      countries.map(({ key, name, d }) => {
+        const selected = name === pinData?.name;
+        return (
+          <Path
+            key={key}
+            d={d}
+            fillRule="evenodd"
+            fill={
+              name === from?.name && !selected
+                ? isDark
+                  ? "#455F77"
+                  : "#9BBBD6"
+                : selected
+                  ? isDark
+                    ? "#26796E"
+                    : "#78D7C3"
+                  : isDark
+                    ? "#38474F"
+                    : "#CCD8DF"
+            }
+            stroke={isDark ? "#151F25" : "#FFFFFF"}
+            strokeWidth={0.4}
+          />
+        );
+      }),
+    [isDark, pinData, from],
+  );
 
-  const discBg = isDark ? "#18191d" : "#ffffff";
-  const fadeTransparent = isDark ? "rgba(18, 19, 22, 0)" : "rgba(248, 248, 246, 0)";
-
-  return (
-    <View
-      style={[styles.container, { height: mapHeight, backgroundColor: colors.background }]}
-      accessible={true}
-      accessibilityRole="image"
-      accessibilityLabel={pinData ? `World map: ${routeLabel}` : "World map, location unavailable"}
-    >
-      <Animated.View style={[StyleSheet.absoluteFill, mapAnimStyle]}>
-        <SvgXml xml={mapSvg} width="100%" height="100%" />
-      </Animated.View>
-
-      <LinearGradient
-        pointerEvents="none"
-        colors={[colors.background, fadeTransparent]}
-        style={styles.topFade}
-      />
-      <LinearGradient
-        pointerEvents="none"
-        colors={[fadeTransparent, colors.background]}
-        style={styles.bottomFade}
-      />
-
-      {pinData && <View pointerEvents="none" style={styles.beaconCenter}>
-        <Animated.View
+  const label = [
+    currentLocation?.countryName,
+    pinData && (selectedServer?.countryLong || countryCode),
+  ]
+    .filter(Boolean)
+    .join(" to ");
+  const marker = (point: typeof start, origin: boolean) => {
+    const color = origin ? source : accent;
+    const code = origin ? originCode : countryCode;
+    const above =
+      route &&
+      Math.abs(start.x - end.x) < 94 &&
+      (origin ? start.y <= end.y : end.y < start.y);
+    return (
+      <View style={[styles.anchor, { left: point.x - 54, top: point.y - 54 }]}>
+        {!origin && !preview && animate && (
+          <Animated.View
+            style={[
+              styles.ring,
+              { borderColor: color, backgroundColor: color + "26" },
+              ringStyle,
+            ]}
+          />
+        )}
+        <View
           style={[
-            styles.pulseRing,
-            { borderColor: beaconColor, backgroundColor: beaconColor + "38" },
-            ripple1Style,
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.pulseRing,
-            { borderColor: beaconColor, backgroundColor: beaconColor + "30" },
-            ripple2Style,
-          ]}
-        />
-        <Animated.View
-          style={[
-            styles.pulseRing,
-            { borderColor: beaconColor, backgroundColor: beaconColor + "28" },
-            ripple3Style,
-          ]}
-        />
-        <Animated.View
-          style={[styles.beaconAura, { backgroundColor: beaconColor }, haloStyle]}
-        />
-        <Animated.View style={[styles.beaconCore, { backgroundColor: beaconColor }, dotAnimStyle]} />
-      </View>}
-
-      {pinData && <Animated.View pointerEvents="none" style={[styles.routeBadgeAnchor, badgeAnimStyle]}>
-        <Surface
-          elevation={2}
-          style={[
-            styles.routeBadge,
-            { backgroundColor: colors.card, borderColor: colors.border },
+            styles.pin,
+            {
+              borderColor: color,
+              backgroundColor: colors.background,
+              borderRadius: origin ? 4 : 10,
+            },
           ]}
         >
-          <CountryFlag code={countryCode} width={16} height={12} borderRadius={2} />
+          <View
+            style={{
+              width: 8,
+              height: 8,
+              borderRadius: origin ? 2 : 4,
+              backgroundColor: color,
+            }}
+          />
+        </View>
+        <View
+          style={[
+            styles.badge,
+            {
+              top: above ? 3 : 72,
+              backgroundColor: colors.card,
+              borderColor: colors.border,
+            },
+          ]}
+        >
+          <CountryFlag code={code} width={16} height={12} borderRadius={2} />
           <Text
-            variant="labelMedium"
-            style={{ color: colors.foreground, fontWeight: "600" }}
+            maxFontSizeMultiplier={1.3}
             numberOfLines={1}
+            style={{
+              fontSize: 12,
+              fontWeight: "700",
+              color: colors.foreground,
+            }}
           >
-            {routeLabel}
+            {origin
+              ? "You"
+              : route
+                ? code
+                : from && countryCode === originCode
+                  ? "You / " + code
+                  : code}
           </Text>
-        </Surface>
-      </Animated.View>}
+        </View>
+      </View>
+    );
+  };
+  return (
+    <View
+      style={{
+        height: mapHeight,
+        width: "100%",
+        overflow: "hidden",
+        backgroundColor: colors.background,
+      }}
+      onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={`World map, ${status}. ${label || "Location unavailable"}`}
+    >
+      {width > 0 && (
+        <>
+          <Animated.View style={[StyleSheet.absoluteFill, landStyle]}>
+            <Svg width={width} height={mapHeight} viewBox={frame.viewBox}>
+              <Defs>
+                <G id="continents">{land}</G>
+              </Defs>
+              <Use href="#continents" />
+              {frame.wrap !== 0 && <Use href="#continents" x={frame.wrap} />}
+            </Svg>
+          </Animated.View>
+          <LinearGradient
+            pointerEvents="none"
+            colors={[
+              colors.background,
+              colors.background + "00",
+              colors.background + "00",
+              colors.background,
+            ]}
+            locations={[0, 0.19, 0.81, 1]}
+            style={StyleSheet.absoluteFill}
+          />
+          {route && (
+            <Svg
+              width={width}
+              height={mapHeight}
+              style={StyleSheet.absoluteFill}
+            >
+              {preview ? (
+                <Path
+                  d={frame.path}
+                  stroke={accent}
+                  strokeWidth={2}
+                  strokeDasharray={[4, 6]}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              ) : (
+                <>
+                  <Path
+                    d={frame.path}
+                    stroke={accent}
+                    opacity={0.14}
+                    strokeWidth={8}
+                    fill="none"
+                  />
+                  <AnimatedPath
+                    animatedProps={lineProps}
+                    d={frame.path}
+                    stroke={accent}
+                    strokeWidth={2.5}
+                    fill="none"
+                    strokeLinecap="round"
+                    strokeDasharray={[distance, distance]}
+                  />
+                </>
+              )}
+            </Svg>
+          )}
+          {route && animate && !preview && (
+            <Animated.View
+              style={[
+                styles.light,
+                { backgroundColor: accent + "55", borderColor: accent + "33" },
+                lightStyle,
+              ]}
+            >
+              <View
+                style={{
+                  width: 7,
+                  height: 7,
+                  borderRadius: 4,
+                  backgroundColor: isDark ? "#FFFFFF" : accent,
+                }}
+              />
+            </Animated.View>
+          )}
+          {from && (route || (!pinData && preview)) && marker(start, true)}
+          {pinData && marker(end, false)}
+        </>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    width: "100%",
-    overflow: "hidden",
+  anchor: {
+    position: "absolute",
+    width: 108,
+    height: 108,
     alignItems: "center",
     justifyContent: "center",
-    position: "relative",
+    overflow: "visible",
   },
-  topFade: {
+  pin: {
     position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    height: 60,
-    zIndex: 1,
-  },
-  bottomFade: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 80,
-    zIndex: 1,
-  },
-  beaconCenter: {
-    position: "absolute",
-    top: "50%",
-    left: "50%",
-    width: 96,
-    height: 96,
-    marginLeft: -48,
-    marginTop: -48,
+    width: 18,
+    height: 18,
     alignItems: "center",
     justifyContent: "center",
-    zIndex: 2,
+    borderWidth: 2,
   },
-  pulseRing: {
+  ring: {
     position: "absolute",
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 3.5,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1.5,
   },
-  beaconAura: {
+  badge: {
     position: "absolute",
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-  },
-  beaconCore: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    elevation: 4,
-  },
-  routeBadgeAnchor: {
-    position: "absolute",
-    top: "50%",
-    left: 0,
-    right: 0,
-    alignItems: "center",
-    zIndex: 3,
-  },
-  routeBadge: {
     flexDirection: "row",
+    gap: 6,
     alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: StyleSheet.hairlineWidth,
-    maxWidth: "75%",
+    paddingHorizontal: 9,
+    height: 30,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  light: {
+    position: "absolute",
+    left: -9,
+    top: -9,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+    alignItems: "center",
+    justifyContent: "center",
   },
 });

@@ -66,6 +66,7 @@ interface VeiloraVpnNativeModule {
   prepare(): Promise<boolean>;
   connect(options: ConnectOptions): Promise<void>;
   disconnect(): Promise<void>;
+  openFilteredYoutube?(): Promise<void>;
   startBlocker(): Promise<void>;
   stopBlocker(): Promise<void>;
   getState(): Promise<NativeVpnState>;
@@ -109,6 +110,13 @@ export async function disconnectVpn(): Promise<void> {
     return;
   }
   return NativeModule.disconnect();
+}
+
+export const hasFilteredYoutube = typeof NativeModule?.openFilteredYoutube === "function";
+
+export async function openFilteredYoutube() {
+  if (!NativeModule?.openFilteredYoutube) throw new Error("Android update required");
+  await NativeModule.openFilteredYoutube();
 }
 
 export async function startBlocker(): Promise<void> {
