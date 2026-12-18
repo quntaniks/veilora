@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownToLine } from 'lucide-react';
 import { downloads, preferredDownload, SITE_CONFIG } from '../config';
 import { WindowsLogo, AndroidLogo, LinuxLogo } from '../BrandLogos';
+import AnimatedContent from './AnimatedContent';
 
 export type Release = { name: string; assets: { name: string; size: number; updated_at: string }[] };
 export function useRelease() {
@@ -78,9 +79,11 @@ export function Downloads({ release }: { release?: Release }) {
         Get <em>Veilora.</em>
       </h2>
       <div>
-        {(Object.keys(logos) as (keyof typeof logos)[]).map((os) => (
-          <Package key={os} os={os} release={release} />
-        ))}
+        <AnimatedContent distance={24} duration={0.45} stagger={0.07} threshold={0.12}>
+          {(Object.keys(logos) as (keyof typeof logos)[]).map((os) => (
+            <Package key={os} os={os} release={release} />
+          ))}
+        </AnimatedContent>
       </div>
       <p>
         <a href={releases}>{release?.name || 'Latest release'} ↗</a>

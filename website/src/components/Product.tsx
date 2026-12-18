@@ -26,10 +26,12 @@ import { WindowsLogo, AndroidLogo, LinuxLogo } from '../BrandLogos';
 import { destinations } from './VpnMapSection';
 import { Selection } from './Selection';
 import { AppCapture } from './AppCapture';
+import { Safari } from './Safari';
+import AnimatedContent from './AnimatedContent';
 import { SITE_CONFIG } from '../config';
 
 export function Product() {
-  const [index, setIndex] = useState(0);
+  const [[index, direction], setPage] = useState([0, 0]);
   const screens = [
     ['overview', 'Overview'],
     ['network', 'VPN servers'],
@@ -39,20 +41,25 @@ export function Product() {
   return (
     <section className="stage vl-story" aria-label="Interactive desktop and Android preview">
       <div className="devices">
-        <AppCapture screen={screen} label={'Veilora desktop · ' + label} />
+        <AppCapture screen={screen} label={'Veilora desktop · ' + label} direction={direction} />
         <div className="companion">
           <AppCapture phone screen="servers" label="Veilora mobile · Locations" />
         </div>
+        <div className="switches gallery" role="group" aria-label="Desktop screens">
+          {screens.map(([key, title], i) => (
+            <button
+              key={key}
+              aria-pressed={i === index}
+              onClick={() => {
+                if (i !== index) setPage([i, i > index ? 1 : -1]);
+              }}
+            >
+              {index === i && <Selection />}
+              {title}
+            </button>
+          ))}
+        </div>
       </div>
-      <div className="switches gallery" role="group" aria-label="Desktop screens">
-        {screens.map(([key, title], i) => (
-          <button key={key} aria-pressed={i === index} onClick={() => setIndex(i)}>
-            {index === i && <Selection />}
-            {title}
-          </button>
-        ))}
-      </div>
-      <p className="caption">Select a screenshot to enlarge it. Previews use sample data.</p>
     </section>
   );
 }
@@ -66,7 +73,7 @@ function ForbesPreview({ before = false, offset = 0 }: { before?: boolean; offse
     <svg
       className="news-preview"
       viewBox="0 0 1024 496"
-      preserveAspectRatio="xMinYMin slice"
+      preserveAspectRatio="xMidYMin meet"
       role="img"
       aria-label={
         before ? 'Forbes with a banner above the headlines' : 'Forbes with headlines below the masthead'
@@ -90,6 +97,20 @@ function ForbesPreview({ before = false, offset = 0 }: { before?: boolean; offse
       </defs>
       <image href={src} width="1024" height="496" className="news-copy" />
       <image href={src} width="1024" height="496" clipPath={`url(#${clip})`} className="news-media" />
+      {before && (
+        <rect
+          aria-hidden="true"
+          x="12"
+          y="61"
+          width="1000"
+          height="217"
+          rx="10"
+          fill="rgba(239, 68, 68, 0.07)"
+          stroke="#ef4444"
+          strokeWidth="2"
+          strokeDasharray="7 5"
+        />
+      )}
     </svg>
   );
 }
@@ -107,73 +128,62 @@ export function Comparison() {
     <section className="compare" aria-labelledby="comparison-title">
       <div className="vl-wrap comparison-header">
         <div>
-          <p className="shield-label">
-            <ShieldCheck size={18} /> Ad Shield
-          </p>
           <h2 id="comparison-title">
-            The web, <em>without the clutter.</em>
+            Explore the web, <em>without the clutter.</em>
           </h2>
-        </div>
-        <div className="view-picker" role="group" aria-label="Screenshot view">
-          {views.map(({ name, icon: Icon, value }) => (
-            <button
-              key={name}
-              aria-pressed={value === 50 ? comparing : split === value}
-              onClick={() => {
-                setDragging(false);
-                setSplit(value);
-              }}
-            >
-              {(value === 50 ? comparing : split === value) && <Selection />}
-              <Icon size={16} />
-              {name}
-            </button>
-          ))}
         </div>
       </div>
       <div className="backdrop vl-wrap">
         <div className="browser">
-          <div className="chrome">
-            <i aria-hidden="true" />
-            <span>
-              <LockKeyhole size={12} />
-              forbes.com
-            </span>
-          </div>
-          <div className={'split' + (dragging ? ' dragging' : '')}>
-            <ForbesPreview />
-            <div className="original" style={{ transform: `translateX(${split - 100}%)` }}>
-              <ForbesPreview before offset={100 - split} />
+          <Safari url="forbes.com">
+            <div className={'split' + (dragging ? ' dragging' : '')}>
+              <ForbesPreview />
+              <div className="original" style={{ transform: `translateX(${split - 100}%)` }}>
+                <div className="original-inner" style={{ transform: `translateX(${100 - split}%)` }}>
+                  <ForbesPreview before />
+                  <span className="ad-badge" aria-hidden="true">
+                    AD
+                  </span>
+                </div>
+              </div>
+              <span
+                aria-hidden="true"
+                style={{ transform: `translateX(${split}%)`, opacity: comparing ? 1 : 0 }}
+              >
+                <ChevronsLeftRight />
+              </span>
+              <input
+                type="range"
+                min="0"
+                max="100"
+                value={split}
+                aria-label="Compare Forbes screenshots with and without the banner ad"
+                aria-valuetext={split + '% before filtering'}
+                onChange={(e) => {
+                  setDragging(true);
+                  setSplit(+e.target.value);
+                }}
+              />
             </div>
-            <span
-              aria-hidden="true"
-              style={{ transform: `translateX(${split}%)`, opacity: comparing ? 1 : 0 }}
-            >
-              <ChevronsLeftRight />
-            </span>
-            <input
-              type="range"
-              min="0"
-              max="100"
-              value={split}
-              aria-label="Compare Forbes screenshots with and without the banner ad"
-              aria-valuetext={split + '% before filtering'}
-              onChange={(e) => {
-                setDragging(true);
-                setSplit(+e.target.value);
-              }}
-            />
+          </Safari>
+          <div className="view-picker" role="group" aria-label="Screenshot view">
+            {views.map(({ name, icon: Icon, value }) => (
+              <button
+                key={name}
+                aria-pressed={value === 50 ? comparing : split === value}
+                onClick={() => {
+                  setDragging(false);
+                  setSplit(value);
+                }}
+              >
+                {(value === 50 ? comparing : split === value) && <Selection />}
+                <Icon size={16} />
+                {name}
+              </button>
+            ))}
           </div>
         </div>
       </div>
-      <p className="compare-note" aria-live="polite">
-        Dark-mode preview.{' '}
-        {comparing
-          ? 'Drag to compare the same Forbes page with and without the banner.'
-          : split
-            ? 'Before filtering, a banner pushes the headlines down.'
-            : 'Without the banner, the headlines sit just below the masthead.'}
-      </p>
     </section>
   );
 }
@@ -384,36 +394,38 @@ export function Privacy() {
           Where does your <em>traffic go?</em>
         </h2>
         <div className="flow">
-          {(
-            [
+          <AnimatedContent distance={24} duration={0.45} stagger={0.07} threshold={0.12}>
+            {(
               [
-                Laptop,
-                'Your device',
-                'Desktop filtering uses a local proxy. Android offers a separate DNS blocking mode. Request logs can include domains.',
-              ],
-              [
-                LockKeyhole,
-                'VPN tunnel',
-                'When connected, the tunnel encrypts traffic between your device and the VPN relay. Use HTTPS for the rest of the journey.',
-              ],
-              [
-                Radio,
-                'Public relay',
-                'VPN Gate relays are run by volunteers. Logging policies and performance vary. Check the operator before connecting.',
-              ],
-            ] as const
-          ).map(([Icon, title, copy], i) => (
-            <div key={i}>
-              <span>
-                <Icon />
-              </span>
-              {i < 2 && <ArrowRight />}
-              <h3>
-                {String(i + 1).padStart(2, '0')}　{title}
-              </h3>
-              <p>{copy}</p>
-            </div>
-          ))}
+                [
+                  Laptop,
+                  'Your device',
+                  'Desktop filtering uses a local proxy. Android offers a separate DNS blocking mode. Request logs can include domains.',
+                ],
+                [
+                  LockKeyhole,
+                  'VPN tunnel',
+                  'When connected, the tunnel encrypts traffic between your device and the VPN relay. Use HTTPS for the rest of the journey.',
+                ],
+                [
+                  Radio,
+                  'Public relay',
+                  'VPN Gate relays are run by volunteers. Logging policies and performance vary. Check the operator before connecting.',
+                ],
+              ] as const
+            ).map(([Icon, title, copy], i) => (
+              <div key={i}>
+                <span>
+                  <Icon />
+                </span>
+                {i < 2 && <ArrowRight />}
+                <h3>
+                  {String(i + 1).padStart(2, '0')}　{title}
+                </h3>
+                <p>{copy}</p>
+              </div>
+            ))}
+          </AnimatedContent>
         </div>
       </div>
     </section>

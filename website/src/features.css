@@ -137,18 +137,13 @@
 }
 .favorite svg {
   color: #7a8797;
+  transition:
+    transform 0.15s var(--ease),
+    color 0.15s var(--ease);
 }
 .favorite[aria-pressed='true'] svg {
   color: #926216;
-  animation: save-star 0.36s var(--ease);
-}
-@keyframes save-star {
-  from {
-    transform: rotate(-36deg) scale(0.6);
-  }
-  65% {
-    transform: rotate(8deg) scale(1.22);
-  }
+  transform: scale(1.08);
 }
 .features .history {
   background: radial-gradient(ellipse at 85% 110%, #17478a, transparent 70%), #101e36;
@@ -398,6 +393,7 @@
   border-radius: 24px;
   width: 40px;
   padding: 4px;
+  transition: background-color 0.16s ease;
 }
 .features button i:after {
   content: '';
@@ -406,7 +402,7 @@
   height: 16px;
   background: white;
   border-radius: 50%;
-  transition: transform 0.2s;
+  transition: transform 0.16s var(--ease);
 }
 .features [aria-checked='true'] i {
   background: var(--blue);

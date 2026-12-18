@@ -27,6 +27,8 @@ main > .vl-story {
 .demo-stage {
   padding-block: var(--section);
   background: radial-gradient(ellipse at 50% 70%, #19344b70, transparent 72%);
+  mask-image: linear-gradient(180deg, black 84%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, black 84%, transparent);
 }
 .stage-heading {
   text-align: center;
@@ -110,36 +112,40 @@ main > .vl-story {
 /* Ad Shield comparison */
 #ad-blocker .compare {
   padding-bottom: 0;
-  border-top: 1px solid var(--line);
 }
 .shield-label,
 .vl-story .vl-kicker {
   color: var(--mint);
 }
-.compare .view-picker,
+.compare .view-picker {
+  background: rgba(0, 0, 0, 0.2);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
 .compare .chrome {
   background: #1c2a39;
-}
-.compare .view-picker button {
-  color: var(--dim);
-}
-.compare .view-picker button[aria-pressed='true'] {
-  color: var(--mint);
 }
 .compare .chrome span {
   background: #101a25;
   color: #c5d4df;
 }
 .compare .browser {
-  background: #1c2a39;
+  background: transparent;
   box-shadow: 0 24px 48px -28px #0009;
 }
 .compare .split > span svg {
-  color: #092720;
-  background: var(--mint);
+  color: #ffffff;
+  background: rgba(99, 245, 212, 0.24);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 8px 24px rgba(0, 0, 0, 0.38);
 }
 .compare .split > span:before {
-  background: var(--mint);
+  background: rgba(99, 245, 212, 0.85);
+  box-shadow: 0 0 12px rgba(99, 245, 212, 0.4);
 }
 #about .apk {
   color: #092720;
@@ -163,6 +169,17 @@ main > .vl-story {
   border: none;
 }
 #about {
+  width: 100%;
+  border-radius: 0;
+  border: 0;
+  mask-image:
+    linear-gradient(90deg, transparent, black 8%, black 92%, transparent),
+    linear-gradient(180deg, transparent, black 10%, black 90%, transparent);
+  mask-composite: intersect;
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent, black 8%, black 92%, transparent),
+    linear-gradient(180deg, transparent, black 10%, black 90%, transparent);
+  -webkit-mask-composite: source-in;
   background:
     radial-gradient(ellipse at 73% 46%, #194949 0%, transparent 44%),
     linear-gradient(115deg, #111c29ef, #0d1a24f7), var(--grain), var(--night);
@@ -205,15 +222,37 @@ main > .vl-story {
 }
 .vl-map .vl-countries button,
 .packages article,
-#opensource .vl-contributors,
+#opensource .vl-contributors {
+  background: rgba(255, 255, 255, 0.08);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 12px 28px -8px rgba(0, 0, 0, 0.35);
+  color: #ecf4fa;
+}
 #opensource .vl-actions a {
-  background: #18222e;
-  color: var(--ink);
+  min-height: 44px;
+  border-radius: 8px;
+}
+#opensource .vl-actions a:last-child {
+  background: rgba(255, 255, 255, 0.06);
+  color: #ecf4fa;
+  font-weight: 540;
+}
+@media (hover: hover) and (pointer: fine) {
+  #opensource .vl-contributors:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+  }
+  #opensource .vl-actions a:last-child:hover {
+    background: rgba(255, 255, 255, 0.12);
+    color: #ffffff;
+  }
 }
 .vl-map .vl-countries [aria-pressed='true'] {
   background: #143731;
   color: var(--mint);
-  border-color: #46c8ae;
 }
 .vl-map .vl-controls button:last-child {
   background: var(--mint);
@@ -261,13 +300,37 @@ main > .vl-story {
   border-radius: 14px;
 }
 .packages .solid {
-  color: #121d28;
-  background: #eef5fa;
+  --shine: #ffffffb3;
+  color: #0e1722;
+  background: #c5d4e2;
 }
 .packages .suggested .solid,
 #opensource .vl-actions a:first-child {
+  --shine: #ffffffcc;
   background: var(--mint);
   color: #092720;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.vl-gh-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 2px;
+  font-variant-numeric: tabular-nums;
+}
+.vl-gh-star {
+  width: 15px !important;
+  height: 15px !important;
+  color: #ca8a04;
+  transition:
+    color 0.3s ease,
+    filter 0.3s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  #opensource .vl-actions a:first-child:hover .vl-gh-star {
+    color: #fde047;
+    filter: drop-shadow(0 1px 2px rgba(9, 39, 32, 0.35));
+  }
 }
 #protocols {
   background: radial-gradient(ellipse at 0 0, #193441, transparent 56%), #151f2a;
@@ -288,7 +351,6 @@ main > .vl-story {
 }
 .help-topics button {
   min-height: 44px;
-  border: 1px solid var(--line);
   border-radius: 12px;
   padding-inline: 14px;
   font-size: 14px;
@@ -303,19 +365,25 @@ main > .vl-story {
 .help-topics button:is(:hover, [aria-pressed='true']) {
   background: #143731;
   color: var(--mint);
-  border-color: #46c8ae;
 }
 #opensource {
-  background: radial-gradient(ellipse at 50% 33%, #143439, transparent 53%);
+  background:
+    radial-gradient(ellipse 68% 34% at 50% 100%, rgba(99, 245, 212, 0.28), rgba(9, 79, 195, 0.14) 52%, transparent 80%),
+    radial-gradient(ellipse at 50% 33%, #143439, transparent 53%);
 }
 #opensource .vl-branches {
   color: #3f6571;
 }
 #opensource .watermark {
-  color: #192632;
+  padding-top: 24px;
+  line-height: 0.74;
+  background: linear-gradient(180deg, #f7faff 18%, #95f6eb 64%, rgba(99, 245, 212, 0.32) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  user-select: none;
 }
 @media (max-width: 760px) {
-  #about,
   #protocols {
     width: calc(100% - 16px);
   }

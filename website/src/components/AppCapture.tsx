@@ -1,53 +1,57 @@
-import { useRef } from 'react';
-import { Maximize2, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+
+const slideVariants = {
+  enter: (dir: number) => ({
+    x: dir > 0 ? '8%' : '-8%',
+    opacity: 0,
+  }),
+  center: {
+    x: '0%',
+    opacity: 1,
+  },
+  exit: (dir: number) => ({
+    x: dir > 0 ? '-8%' : '8%',
+    opacity: 0,
+  }),
+};
 
 export function AppCapture({
   screen,
   label,
   phone = false,
+  direction = 0,
 }: {
   screen: string;
   label: string;
   phone?: boolean;
+  direction?: number;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const reducedMotion = useReducedMotion();
   const src = './screens/' + screen + '.png';
+  const width = phone ? 800 : 1823;
+  const height = phone ? 1720 : 1107;
+
   return (
-    <>
-      <button
-        type="button"
-        className={'capture ' + (phone ? 'mobile-capture' : 'desktop')}
-        aria-label={'Enlarge ' + label}
-        aria-haspopup="dialog"
-        onClick={() => dialog.current?.showModal()}
-      >
-        <img
-          key={screen}
-          src={src}
-          alt={label}
-          width={phone ? 800 : 1823}
-          height={phone ? 1720 : 1107}
-        />
-        <Maximize2 aria-hidden size={18} />
-      </button>
-      <dialog
-        ref={dialog}
-        aria-label={label}
-        className="lightbox"
-        onClick={(event) => {
-          if (event.target === event.currentTarget) dialog.current?.close();
-        }}
-      >
-        <form method="dialog">
-          <span>{label}</span>
-          <button aria-label="Close preview">
-            <X size={20} />
-          </button>
-        </form>
-        <div>
-          <img src={src} alt={label} />
-        </div>
-      </dialog>
-    </>
+    <div className={'capture ' + (phone ? 'mobile-capture' : 'desktop')}>
+      {phone ? (
+        <img src={src} alt={label} width={width} height={height} />
+      ) : (
+        <AnimatePresence initial={false} mode="popLayout" custom={direction}>
+          <motion.img
+            key={screen}
+            src={src}
+            alt={label}
+            width={width}
+            height={height}
+            custom={direction}
+            variants={reducedMotion ? undefined : slideVariants}
+            initial={reducedMotion ? { opacity: 0 } : 'enter'}
+            animate={reducedMotion ? { opacity: 1 } : 'center'}
+            exit={reducedMotion ? { opacity: 0 } : 'exit'}
+            transition={{ duration: reducedMotion ? 0.15 : 0.24, ease: [0.23, 1, 0.32, 1] }}
+          />
+        </AnimatePresence>
+      )}
+    </div>
   );
 }
