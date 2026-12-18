@@ -24,7 +24,8 @@ const modes = [
   },
 ];
 
-function Handset({ mode }: { mode: number }) {
+function Handset({ mode }: { mode: number | null }) {
+  const active = mode ?? 0;
   return (
     <div className="vl-art">
       <svg
@@ -46,8 +47,8 @@ function Handset({ mode }: { mode: number }) {
           />
         ))}
       </svg>
-      <div className="vl-phone" data-mode={mode}>
-        <AppCapture phone screen={modes[mode].screen} label={'Veilora mobile · ' + modes[mode].title} />
+      <div className="vl-phone" data-mode={active}>
+        <AppCapture phone screen={modes[active].screen} label={'Veilora mobile · ' + modes[active].title} />
       </div>
     </div>
   );
@@ -55,7 +56,7 @@ function Handset({ mode }: { mode: number }) {
 export function AboutSection({ release }: { release?: Release }) {
   const apk = downloads.find((d) => d.os === 'Android')!;
   const missing = release && !release.assets.some((a) => a.name === apk.file);
-  const [mode, setMode] = useState(0);
+  const [mode, setMode] = useState<number | null>(0);
   return (
     <section className="vl-showcase vl-wrap" aria-labelledby="vl-about-heading">
       <div>
@@ -70,7 +71,7 @@ export function AboutSection({ release }: { release?: Release }) {
               <button
                 aria-expanded={i === mode}
                 aria-controls={`vl-mode-${i}`}
-                onClick={() => setMode(i)}
+                onClick={() => setMode((prev) => (prev === i ? null : i))}
               >
                 <Icon size={21} />
                 {title}
@@ -83,7 +84,8 @@ export function AboutSection({ release }: { release?: Release }) {
           ))}
         </div>
         <a className="solid apk" href={missing ? releases : apk.url}>
-          {missing ? 'Check Android releases ↗' : 'Download Android APK ↓'}
+          <img alt="" src="./logos/android-button.png" />
+          {missing ? 'Check Android releases ↗' : 'Download Android APK'}
         </a>
       </div>
       <Handset mode={mode} />

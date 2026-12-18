@@ -18,7 +18,7 @@
   --panel: 20px;
   --radius: 12px;
   --height: 48px;
-  --ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
   font-family: 'Geist Variable', system-ui, sans-serif;
   color: var(--ink);
   background: white;
@@ -101,23 +101,37 @@ summary,
 select,
 input {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button,
+summary {
+  user-select: none;
 }
 button,
 a,
 summary {
   transition:
-    transform 0.18s var(--ease),
-    opacity 0.18s var(--ease);
+    transform 0.15s var(--ease),
+    opacity 0.15s var(--ease),
+    filter 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease;
 }
 :focus-visible {
   outline: 3px solid #105edb;
   outline-offset: 4px;
   box-shadow: 0 0 0 4px white;
 }
-button:active,
-a:active,
-summary:active {
-  transform: scale(0.98);
+:is(
+  .solid,
+  .btn-primary,
+  .vl-actions a,
+  .vl-contributors,
+  .vl-countries button,
+  .vl-controls button,
+  .help-topics button
+):active {
+  transform: scale(0.97);
 }
 .vl-wrap {
   width: min(1168px, 100% - 2 * var(--gutter));
@@ -160,12 +174,16 @@ summary:active {
   gap: 8px;
   min-height: var(--height);
   padding: 8px 20px;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
   font-weight: 560;
   font-size: 15px;
   line-height: 1.4;
   background: white;
+}
+:is(.solid, .btn-primary, .vl-actions a:first-child) {
+  position: relative;
+  overflow: hidden;
 }
 .solid,
 .btn-primary,
@@ -173,6 +191,19 @@ summary:active {
   background: var(--ink);
   border-color: transparent;
   color: white;
+}
+:is(.solid, .btn-primary, .vl-actions a:first-child)::after {
+  content: '';
+  position: absolute;
+  inset: -20% 0;
+  background: linear-gradient(
+    102deg,
+    transparent 36%,
+    var(--shine, #ffffff66) 50%,
+    transparent 64%
+  );
+  transform: translateX(-100%);
+  pointer-events: none;
 }
 .btn-primary,
 .packages .suggested .solid {
@@ -232,29 +263,19 @@ input::placeholder {
 :is(.switches, .view-picker) button[aria-pressed='true'] {
   color: var(--mint);
 }
-@media (hover: hover) {
-  :is(
-    .solid,
-    .btn-primary,
-    .vl-actions a,
-    .vl-contributors,
-    .vl-countries button,
-    .vl-controls button
-  ):hover {
-    transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  :is(.solid, .btn-primary, .vl-actions a:first-child)::after {
+    transition: transform 0.65s var(--ease);
   }
-  :is(
-    .solid,
-    .btn-primary,
-    .vl-actions a,
-    .vl-contributors,
-    .vl-countries button,
-    .vl-controls button
-  ):active {
-    transform: scale(0.98);
+  :is(.solid, .btn-primary, .vl-actions a:first-child):hover::after {
+    transform: translateX(100%);
   }
   :is(.solid, .btn-primary, .vl-actions a:first-child):hover {
-    opacity: 0.9;
+    filter: brightness(1.06);
+    box-shadow: inset 0 1px 0 #ffffff33;
+  }
+  .vl-controls button:hover {
+    filter: brightness(1.12);
   }
   :is(.switches, .view-picker) button:hover,
   .vl-help summary:hover,
@@ -314,7 +335,8 @@ input::placeholder {
   #root *::before,
   #root *::after {
     animation: none !important;
-    transition: none !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: 0.15s !important;
   }
   .vl-packet {
     display: none;

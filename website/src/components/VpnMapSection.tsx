@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Power, Shuffle } from 'lucide-react';
+import { Plane, Power, Shuffle } from 'lucide-react';
 
 export const destinations = [
   { name: 'Japan', code: 'jp', x: 888, y: 187 },
@@ -93,10 +93,11 @@ export function VpnMapSection() {
       <div className="vl-atlas">
         <Atlas index={index} connected={connected} prefix="demo" />
         <div className="vl-console">
-          <div className="vl-route" aria-live="polite">
+          <div className="vl-route" data-connected={connected} aria-live="polite">
             <span>{connected ? 'Preview connected' : 'Preview disconnected'}</span>
             <b>
-              India <ArrowRight size={18} /> {connected ? relay.name : 'Direct'}
+              India <Plane size={16} className="vl-plane" aria-hidden="true" />{' '}
+              {connected ? relay.name : 'Direct'}
             </b>
           </div>
           <div className="vl-controls">

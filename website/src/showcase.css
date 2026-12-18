@@ -135,16 +135,20 @@
   left: 50%;
   bottom: 4%;
   transform: translateX(-50%);
-  padding: 16px 24px;
-  border: 1px solid #ffffff20;
+  padding: 14px 20px;
+  border: 0;
   border-radius: 16px;
-  background: #162336f5;
-
+  background: rgba(14, 20, 27, 0.72);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 20px 44px -10px rgba(0, 0, 0, 0.55);
   text-align: left;
   min-width: min(520px, 100%);
 }
 .vl-route span {
-  color: #c2d1e4;
+  color: rgba(236, 244, 250, 0.72);
   font-size: 13px;
 }
 .vl-route b {
@@ -153,7 +157,24 @@
   white-space: nowrap;
 }
 .vl-route svg {
-  color: var(--sky);
+  color: var(--mint);
+}
+.vl-plane {
+  transform: rotate(45deg);
+  margin-inline: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vl-route[data-connected='true'] .vl-plane {
+    animation: vl-plane-fly 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes vl-plane-fly {
+  from {
+    transform: translateX(-2px) rotate(45deg);
+  }
+  to {
+    transform: translateX(3px) rotate(45deg);
+  }
 }
 .vl-countries {
   display: flex;
@@ -184,18 +205,13 @@
 .vl-countries button {
   padding-inline: 16px;
 }
-.vl-countries button:hover {
-  border-color: var(--control);
-}
 .vl-countries [aria-pressed='true'] {
   background: #edf4ff;
-  border-color: var(--blue);
   color: var(--blue);
 }
 .vl-controls button {
-  background: #162336;
-  color: white;
-  border-color: #8190a0;
+  background: rgba(255, 255, 255, 0.08);
+  color: #ecf4fa;
 }
 .vl-controls button:last-child {
   padding: 0;
@@ -305,7 +321,7 @@
   color: var(--blue);
 }
 .vl-contributors {
-  padding: 8px 12px;
+  padding: 8px 14px;
   margin-bottom: 24px;
   font-size: 14px;
   border-color: transparent;
@@ -314,14 +330,87 @@
   display: inline-flex;
   align-items: center;
 }
+.vl-avatar-item {
+  display: inline-flex;
+  align-items: center;
+}
+.vl-avatar-item + .vl-avatar-item {
+  margin-left: -8px;
+  transition: margin-left 0.3s cubic-bezier(0.77, 0, 0.175, 1);
+}
 .vl-avatars img {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  border: 1px solid white;
+  border: 0;
+  object-fit: cover;
+  outline: 1px solid oklch(1 0 0 / 0.14);
+  outline-offset: -1px;
+  box-shadow: 0 0 0 2px #223642;
+  flex-shrink: 0;
+  transition: box-shadow 0.25s ease;
 }
-.vl-avatars img + img {
-  margin-left: -8px;
+.vl-avatar-name-wrap {
+  display: inline-grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  filter: blur(2px);
+  transition:
+    grid-template-columns 0.3s cubic-bezier(0.77, 0, 0.175, 1),
+    opacity 0.22s ease,
+    filter 0.22s ease,
+    margin-left 0.3s cubic-bezier(0.77, 0, 0.175, 1);
+}
+.vl-avatar-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.vl-contrib-default-wrap {
+  display: inline-grid;
+  grid-template-columns: 1fr;
+  transition:
+    grid-template-columns 0.3s cubic-bezier(0.77, 0, 0.175, 1),
+    opacity 0.22s ease,
+    filter 0.22s ease;
+}
+.vl-contrib-default {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.vl-contrib-arrow {
+  opacity: 0;
+  transform: translate(-4px, 4px) scale(0.92);
+  color: var(--mint);
+  transition:
+    opacity 0.22s ease,
+    transform 0.24s var(--ease),
+    filter 0.24s ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .vl-contributors:is(:hover, :focus-visible) .vl-contrib-arrow {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+    filter: drop-shadow(0 0 8px rgba(99, 245, 212, 0.75));
+  }
+  .vl-contributors.has-names:is(:hover, :focus-visible) .vl-avatar-item + .vl-avatar-item {
+    margin-left: 6px;
+  }
+  .vl-contributors.has-names:is(:hover, :focus-visible) .vl-avatars img {
+    box-shadow: none;
+  }
+  .vl-contributors.has-names:is(:hover, :focus-visible) .vl-avatar-name-wrap {
+    grid-template-columns: 1fr;
+    margin-left: 6px;
+    opacity: 1;
+    filter: blur(0);
+  }
+  .vl-contributors.has-names:is(:hover, :focus-visible) .vl-contrib-default-wrap {
+    grid-template-columns: 0fr;
+    opacity: 0;
+    filter: blur(2px);
+  }
 }
 .vl-actions {
   justify-content: center;
